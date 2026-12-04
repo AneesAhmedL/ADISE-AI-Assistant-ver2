@@ -201,33 +201,54 @@ input:focus-visible {
 }
 
 /* =========================================
-   MAIN CHAT — REACTOR BACKGROUND
+   MAIN CHAT — REACTOR IMAGE LAYER
 ========================================= */
 
 .chat-main {
+    position: relative;
+    isolation: isolate;
+
     flex: 1;
     display: flex;
     flex-direction: column;
     height: 100vh;
     min-width: 0;
 
-    background-color: #05080E;
+    background: #05080E !important;
+    overflow: hidden;
+}
+
+/* Background image sits behind all chat content */
+
+.chat-main::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
 
     background-image:
         linear-gradient(
-            rgba(5, 8, 14, 0.76),
-            rgba(5, 8, 14, 0.84)
+            rgba(5, 8, 14, 0.28),
+            rgba(5, 8, 14, 0.42)
         ),
         url("/static/images/adise-reactor-bg.png");
 
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
-    background-attachment: fixed;
 }
 
+/* =========================================
+   CHAT MESSAGES
+========================================= */
+
 .chat-messages {
+    position: relative;
+    z-index: 1;
+
     flex: 1;
+    min-height: 0;
     padding: 30px;
 
     overflow-y: auto;
@@ -238,7 +259,7 @@ input:focus-visible {
 
     scroll-behavior: smooth;
 
-    background: transparent;
+    background: transparent !important;
 }
 
 /* =========================================
@@ -266,8 +287,8 @@ input:focus-visible {
 
     background: linear-gradient(
         135deg,
-        rgba(16, 33, 58, 0.97),
-        rgba(20, 43, 73, 0.97)
+        rgba(16, 33, 58, 0.95),
+        rgba(20, 43, 73, 0.95)
     );
 
     color: #F0F6FF;
@@ -294,8 +315,8 @@ input:focus-visible {
 
     background:
         linear-gradient(
-            rgba(12, 18, 29, 0.97),
-            rgba(12, 18, 29, 0.97)
+            rgba(12, 18, 29, 0.94),
+            rgba(12, 18, 29, 0.94)
         ) padding-box,
         linear-gradient(
             135deg,
@@ -582,9 +603,12 @@ input:focus-visible {
 ========================================= */
 
 .input-container {
+    position: relative;
+    z-index: 2;
+
     padding: 17px 25px;
 
-    background: rgba(7, 11, 18, 0.97);
+    background: rgba(7, 11, 18, 0.94);
 
     border-top: 1px solid rgba(69, 200, 255, 0.2);
 
@@ -729,9 +753,8 @@ input:focus-visible {
         flex-direction: column;
     }
 
-    .chat-main {
-        background-attachment: scroll;
-        background-position: center;
+    .chat-main::before {
+        background-position: center center;
     }
 }
 
