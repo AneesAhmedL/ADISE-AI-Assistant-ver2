@@ -1,14 +1,21 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
     <title>ADISE - Workspace</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/ADISE2-Rlogo.png') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
-    
-    <!-- KaTeX CSS for LaTeX Math Formatting -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+
+    <link rel="icon" type="image/png"
+          href="{{ url_for('static', filename='images/ADISE2-Rlogo.png') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/chat.css') }}">
+
+    <!-- KaTeX CSS -->
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 
     <style>
         html, body {
@@ -16,7 +23,8 @@
             margin: 0;
             padding: 0;
             overflow: hidden;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont,
+                "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         }
 
         .app-container {
@@ -28,7 +36,8 @@
             position: relative;
         }
 
-        /* Sidebar Styling & Toggle Transition */
+        /* Sidebar */
+
         .sidebar {
             display: flex;
             flex-direction: column;
@@ -38,11 +47,13 @@
             background: #1e1e2f;
             color: #ffffff;
             width: 260px;
+            flex-shrink: 0;
             transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             z-index: 100;
         }
 
-        /* Mobile Hamburger Toggle Bar (Hidden by default on Desktop) */
+        /* Mobile Header */
+
         .mobile-header {
             display: none;
             align-items: center;
@@ -50,23 +61,6 @@
             background: #161622;
             color: white;
             border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        /* Mobile Collapsible Behaviour and Header Display Rules */
-        @media (max-width: 768px) {
-            .sidebar {
-                position: absolute;
-                top: 0;
-                left: 0;
-                transform: translateX(-100%);
-            }
-            .app-container.sidebar-active .sidebar {
-                transform: translateX(0);
-                box-shadow: 5px 0 25px rgba(0,0,0,0.5);
-            }
-            .mobile-header {
-                display: flex; /* Explicitly show on mobile screens */
-            }
         }
 
         .menu-toggle-btn {
@@ -79,10 +73,34 @@
             border-radius: 6px;
         }
 
+        /* Mobile Sidebar */
+
+        @media (max-width: 768px) {
+            .sidebar {
+                position: absolute;
+                top: 0;
+                left: 0;
+                height: 100%;
+                transform: translateX(-100%);
+            }
+
+            .app-container.sidebar-active .sidebar {
+                transform: translateX(0);
+                box-shadow: 5px 0 25px rgba(0,0,0,0.5);
+            }
+
+            .mobile-header {
+                display: flex;
+            }
+        }
+
+        /* Main Chat */
+
         .chat-main {
             display: flex;
             flex-direction: column;
             flex: 1;
+            min-width: 0;
             height: 100%;
             overflow: hidden;
             position: relative;
@@ -91,6 +109,7 @@
 
         .chat-messages {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             padding: 20px;
             display: flex;
@@ -98,9 +117,14 @@
             gap: 16px;
         }
 
-        /* Premium Welcome Box */
+        /* Welcome Box */
+
         .welcome-box {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(168, 85, 247, 0.05));
+            background: linear-gradient(
+                135deg,
+                rgba(99, 102, 241, 0.1),
+                rgba(168, 85, 247, 0.05)
+            );
             border: 1px solid rgba(99, 102, 241, 0.2);
             border-radius: 16px;
             padding: 24px;
@@ -109,6 +133,8 @@
             margin: auto;
             box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
         }
+
+        /* Input */
 
         .input-container {
             padding: 16px;
@@ -122,6 +148,7 @@
 
         .recent-chats {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             margin-top: 16px;
         }
@@ -132,180 +159,396 @@
             color: #8e8ea0;
             margin-bottom: 8px;
         }
+
+        /* Message Content */
+
+        .message {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .message pre {
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        .message img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .message a {
+            color: #818cf8;
+            text-decoration: underline;
+        }
+
+        .message table {
+            display: block;
+            max-width: 100%;
+            overflow-x: auto;
+            border-collapse: collapse;
+        }
+
+        /* Mobile Input */
+
+        @media (max-width: 600px) {
+            .chat-messages {
+                padding: 12px;
+            }
+
+            .input-container {
+                padding: 10px;
+                gap: 8px;
+            }
+
+            .welcome-box {
+                padding: 18px;
+            }
+
+            #userInput {
+                min-width: 0;
+                font-size: 16px;
+            }
+
+            #sendBtn {
+                padding: 12px 14px !important;
+            }
+        }
     </style>
 </head>
+
 <body>
+
     <div class="app-container" id="appContainer">
-        <!-- Sidebar Navigation -->
+
+        <!-- SIDEBAR -->
+
         <aside class="sidebar" id="sidebar">
-            <a href="{{ url_for('home') }}" class="sidebar-btn home-btn">
+
+            <a href="{{ url_for('home') }}"
+               class="sidebar-btn home-btn">
                 🏠 <span class="btn-text">Home</span>
             </a>
 
-            <button class="sidebar-btn new-chat-btn" id="newChatBtn">
+            <button
+                class="sidebar-btn new-chat-btn"
+                id="newChatBtn"
+                type="button">
                 + <span class="btn-text">New Chat</span>
             </button>
 
             <div class="recent-chats">
+
                 <h3>RECENT CHATS</h3>
+
                 <div id="threadsList"></div>
+
             </div>
 
-            <!-- Logout Button -->
-            <button class="sidebar-btn logout-btn" id="logoutBtn" style="
-                margin-top: auto;
-                width: 100%;
-                background: linear-gradient(135deg, #e11d48, #9f1239);
-                color: #ffffff;
-                border: none;
-                border-radius: 8px;
-                padding: 12px 8px;
-                font-size: 0.95rem;
-                font-weight: 600;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-                box-shadow: 0 4px 12px rgba(225, 29, 72, 0.25);
-                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            ">
+            <!-- LOGOUT -->
+
+            <button
+                class="sidebar-btn logout-btn"
+                id="logoutBtn"
+                type="button"
+                style="
+                    margin-top: auto;
+                    width: 100%;
+                    background: linear-gradient(135deg, #e11d48, #9f1239);
+                    color: #ffffff;
+                    border: none;
+                    border-radius: 8px;
+                    padding: 12px 8px;
+                    font-size: 0.95rem;
+                    font-weight: 600;
+                    cursor: pointer;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    box-shadow: 0 4px 12px rgba(225, 29, 72, 0.25);
+                    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                ">
+
                 🚪 <span class="btn-text">Logout</span>
+
             </button>
+
         </aside>
 
-        <!-- Main Chat Interface -->
+
+        <!-- MAIN CHAT INTERFACE -->
+
         <main class="chat-main">
-            <!-- Mobile Toggle Header Bar (Hidden on Desktop, Visible on Mobile) -->
+
+            <!-- MOBILE HEADER -->
+
             <div class="mobile-header">
-                <button class="menu-toggle-btn" id="menuToggleBtn">☰</button>
-                <span style="font-weight: 600; margin-left: 10px; font-size: 1rem;">ADISE Workspace</span>
+
+                <button
+                    class="menu-toggle-btn"
+                    id="menuToggleBtn"
+                    type="button"
+                    aria-label="Toggle sidebar">
+                    ☰
+                </button>
+
+                <span style="
+                    font-weight: 600;
+                    margin-left: 10px;
+                    font-size: 1rem;
+                ">
+                    ADISE Workspace
+                </span>
+
             </div>
+
+
+            <!-- CHAT MESSAGES -->
 
             <div id="chatMessages" class="chat-messages">
+
                 <div class="welcome-box">
-                    <div style="font-size: 1.3rem; font-weight: 700; color: #818cf8; margin-bottom: 6px;">Hello, {{ username }} ✨</div>
-                    <div style="color: #cbd5e1; font-size: 0.95rem; line-height: 1.5;">Welcome to ADISE. Ask anything, solve complex equations, or explore ideas with real-time web intelligence.</div>
+
+                    <div style="
+                        font-size: 1.3rem;
+                        font-weight: 700;
+                        color: #818cf8;
+                        margin-bottom: 6px;
+                    ">
+                        Hello, {{ username }} ✨
+                    </div>
+
+                    <div style="
+                        color: #cbd5e1;
+                        font-size: 0.95rem;
+                        line-height: 1.5;
+                    ">
+                        Welcome to ADISE. Ask anything, solve complex
+                        equations, or explore ideas with real-time
+                        web intelligence.
+                    </div>
+
                 </div>
+
             </div>
+
+
+            <!-- INPUT AREA -->
 
             <div class="input-container">
-                <input type="text" id="userInput" placeholder="Ask ADISE anything..." autocomplete="off" style="flex: 1; padding: 12px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); background: #1e1e2f; color: white; outline: none;">
-                <button id="sendBtn" style="padding: 12px 20px; background: #6366f1; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Send</button>
+
+                <input
+                    type="text"
+                    id="userInput"
+                    placeholder="Ask ADISE anything..."
+                    autocomplete="off"
+                    style="
+                        flex: 1;
+                        min-width: 0;
+                        padding: 12px 16px;
+                        border-radius: 8px;
+                        border: 1px solid rgba(255,255,255,0.15);
+                        background: #1e1e2f;
+                        color: white;
+                        outline: none;
+                    "
+                >
+
+                <button
+                    id="sendBtn"
+                    type="button"
+                    style="
+                        padding: 12px 20px;
+                        background: #6366f1;
+                        color: white;
+                        border: none;
+                        border-radius: 8px;
+                        font-weight: 600;
+                        cursor: pointer;
+                    ">
+                    Send
+                </button>
+
             </div>
+
         </main>
+
     </div>
 
-    <!-- External Rendering Libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
-    
-    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 
-    <!-- Sidebar Toggle & History Management Script -->
+    <!-- =====================================================
+         EXTERNAL JAVASCRIPT LIBRARIES
+    ====================================================== -->
+
+    <!-- Markdown -->
+    <script defer
+        src="https://cdn.jsdelivr.net/npm/marked/marked.min.js">
+    </script>
+
+    <!-- HTML Sanitizer -->
+    <script defer
+        src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js">
+    </script>
+
+    <!-- KaTeX -->
+    <script defer
+        src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js">
+    </script>
+
+    <!-- KaTeX Auto Render -->
+    <script defer
+        src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js">
+    </script>
+
+    <!-- ADISE Application JavaScript -->
+    <script defer
+        src="{{ url_for('static', filename='js/app.js') }}">
+    </script>
+
+
+    <!-- =====================================================
+         MOBILE SIDEBAR & LOGOUT
+    ====================================================== -->
+
     <script>
-        const menuToggleBtn = document.getElementById("menuToggleBtn");
-        const appContainer = document.getElementById("appContainer");
-        const sidebar = document.getElementById("sidebar");
-
-        // Toggle mobile drawer sidebar on hamburger click
-        menuToggleBtn?.addEventListener("click", (e) => {
-            e.stopPropagation();
-            appContainer.classList.toggle("sidebar-active");
-        });
-
-        // Automatically close sidebar on mobile when any interactive element inside it is clicked
-        sidebar.addEventListener("click", (e) => {
-            if (window.innerWidth <= 768) {
-                if (e.target.closest("a") || e.target.closest("button") || e.target.closest(".chat-thread-item") || e.target.closest("#threadsList")) {
-                    appContainer.classList.remove("sidebar-active");
-                }
-            }
-        });
-
-        // Close sidebar when clicking outside on non-desktop screens
-        document.addEventListener("click", (e) => {
-            if (window.innerWidth <= 768 && appContainer.classList.contains("sidebar-active")) {
-                if (!sidebar.contains(e.target) && e.target !== menuToggleBtn) {
-                    appContainer.classList.remove("sidebar-active");
-                }
-            }
-        });
-
-        // Automatically clean up state if window resizes back up to desktop view
-        window.addEventListener("resize", () => {
-            if (window.innerWidth > 768) {
-                appContainer.classList.remove("sidebar-active");
-            }
-        });
-
-        function renderFormattedText(element, rawText) {
-            let html = window.marked ? marked.parse(rawText) : rawText;
-            element.innerHTML = html;
-            
-            if (window.renderMathInElement) {
-                renderMathInElement(element, {
-                    delimiters: [
-                        {left: '$$', right: '$$', display: true},
-                        {left: '$', right: '$', display: false},
-                        {left: '\\(', right: '\\)', display: false},
-                        {left: '\\[', right: '\\]', display: true}
-                    ],
-                    throwOnError: false
-                });
-            }
-        }
-
-        async function loadActiveThreadMessages(sessionId) {
-            const chatBox = document.getElementById("chatMessages");
-            try {
-                const response = await fetch(`/get_thread_messages/${sessionId}`);
-                const data = await response.json();
-                
-                if (data.messages && data.messages.length > 0) {
-                    chatBox.innerHTML = "";
-                    data.messages.forEach(msg => {
-                        if (msg.user) {
-                            const userDiv = document.createElement("div");
-                            userDiv.className = "message user";
-                            userDiv.textContent = msg.user;
-                            chatBox.appendChild(userDiv);
-                        }
-                        if (msg.bot) {
-                            const botDiv = document.createElement("div");
-                            botDiv.className = "message bot";
-                            renderFormattedText(botDiv, msg.bot);
-                            chatBox.appendChild(botDiv);
-                        }
-                    });
-                    chatBox.scrollTop = chatBox.scrollHeight;
-                }
-            } catch (err) {
-                console.error("Failed to restore thread history:", err);
-            }
-        }
 
         document.addEventListener("DOMContentLoaded", () => {
-            const activeSessionId = localStorage.getItem("current_session_id");
-            if (activeSessionId) {
-                loadActiveThreadMessages(activeSessionId);
+
+            const menuToggleBtn =
+                document.getElementById("menuToggleBtn");
+
+            const appContainer =
+                document.getElementById("appContainer");
+
+            const sidebar =
+                document.getElementById("sidebar");
+
+            const logoutBtn =
+                document.getElementById("logoutBtn");
+
+
+            // MOBILE SIDEBAR TOGGLE
+
+            menuToggleBtn?.addEventListener("click", (event) => {
+
+                event.stopPropagation();
+
+                appContainer.classList.toggle("sidebar-active");
+
+            });
+
+
+            // CLOSE SIDEBAR AFTER SELECTING AN ITEM
+
+            sidebar.addEventListener("click", (event) => {
+
+                if (window.innerWidth <= 768) {
+
+                    if (
+                        event.target.closest("a") ||
+                        event.target.closest("button") ||
+                        event.target.closest(".chat-thread-item")
+                    ) {
+
+                        appContainer.classList.remove(
+                            "sidebar-active"
+                        );
+
+                    }
+
+                }
+
+            });
+
+
+            // CLOSE WHEN CLICKING OUTSIDE
+
+            document.addEventListener("click", (event) => {
+
+                if (
+                    window.innerWidth <= 768 &&
+                    appContainer.classList.contains("sidebar-active")
+                ) {
+
+                    if (
+                        !sidebar.contains(event.target) &&
+                        !menuToggleBtn?.contains(event.target)
+                    ) {
+
+                        appContainer.classList.remove(
+                            "sidebar-active"
+                        );
+
+                    }
+
+                }
+
+            });
+
+
+            // RESET MOBILE SIDEBAR ON DESKTOP RESIZE
+
+            window.addEventListener("resize", () => {
+
+                if (window.innerWidth > 768) {
+
+                    appContainer.classList.remove(
+                        "sidebar-active"
+                    );
+
+                }
+
+            });
+
+
+            // LOGOUT
+
+            async function handleLogout() {
+
+                logoutBtn.disabled = true;
+
+                try {
+
+                    const response = await fetch("/logout", {
+                        method: "POST",
+                        credentials: "same-origin"
+                    });
+
+                    if (response.ok) {
+
+                        localStorage.removeItem(
+                            "current_session_id"
+                        );
+
+                        window.location.href = "/login_page";
+
+                    } else {
+
+                        logoutBtn.disabled = false;
+
+                        console.error("Logout request failed.");
+
+                    }
+
+                } catch (error) {
+
+                    logoutBtn.disabled = false;
+
+                    console.error("Logout failed:", error);
+
+                }
+
             }
+
+            logoutBtn?.addEventListener(
+                "click",
+                handleLogout
+            );
+
         });
 
-        async function handleLogout() {
-            try {
-                const response = await fetch('/logout', { method: 'POST' });
-                if (response.ok) {
-                    localStorage.removeItem("current_session_id");
-                    window.location.href = '/login_page';
-                }
-            } catch (err) {
-                console.error("Logout failed:", err);
-            }
-        }
-
-        document.getElementById("logoutBtn")?.addEventListener("click", handleLogout);
     </script>
+
 </body>
 </html>
