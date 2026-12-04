@@ -8,36 +8,59 @@ import certifi
 import hashlib
 
 from datetime import timezone, timedelta
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
-from werkzeug.security import generate_password_hash, check_password_hash
+from html import escape
+
+from flask import (
+    Flask, render_template, request, jsonify,
+    session, redirect, url_for
+)
+
+from werkzeug.security import (
+    generate_password_hash, check_password_hash
+)
+
 from google import genai
 from google.genai import types
+
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
+
 from dotenv import load_dotenv
 
+
 load_dotenv()
+
+
+# ============================================================
 # FLASK CONFIGURATION
+# ============================================================
+
 app = Flask(__name__)
 
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+
 if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY is missing. Set it in .env or Render.")
+    raise RuntimeError(
+        "SECRET_KEY is missing. Set it in .env or Render."
+    )
 
 app.secret_key = SECRET_KEY
 
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+COOKIE_SECURE = (
+    os.getenv("COOKIE_SECURE", "true").lower() == "true"
+)
 
 app.config.update(
     SESSION_COOKIE_SECURE=COOKIE_SECURE,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12)
 )
 
 
+# ============================================================
 # ENVIRONMENT & API CONFIGURATION
-
+# ============================================================
 
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 
@@ -52,6 +75,7 @@ GEMINI_API_KEY_2 = (
 )
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+
 MONGO_URI = os.getenv("MONGO_URI", "").strip()
 
 if MONGO_URI.startswith("MONGODB_URI="):
@@ -68,7 +92,11 @@ GROQ_MODEL = os.getenv(
     "GROQ_MODEL", "openai/gpt-oss-120b"
 ).strip()
 
-# TIME HELPER
+# Maximum previous exchanges sent to the AI.
+CHAT_HISTORY_LIMIT = 12
+
+# Limit each previous message to avoid excessive API usage.
+HISTORY_MESSAGE_LIMIT = 4000
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -77,8 +105,9 @@ def now_ist():
     return datetime.datetime.now(IST)
 
 
-
+# ============================================================
 # MONGODB CONNECTION & INDEXES
+# ============================================================
 
 mongo_client = None
 _indexes_ready = False
@@ -150,6 +179,7 @@ def ensure_indexes(db):
     )
 
     _indexes_ready = True
+
     print("[MONGO] Required indexes verified/created.")
 
 
@@ -168,6 +198,7 @@ def record_security_event(db, bucket, key):
 
 
 def recent_security_event_count(db, bucket, key, seconds):
+
     cutoff = (
         datetime.datetime.now(timezone.utc)
         - timedelta(seconds=seconds)
@@ -185,6 +216,7 @@ def client_ip():
 
 
 def get_db():
+
     global mongo_client
 
     if not MONGO_URI:
@@ -192,7 +224,9 @@ def get_db():
         return None
 
     try:
+
         if mongo_client is None:
+
             mongo_client = MongoClient(
                 MONGO_URI,
                 tlsCAFile=certifi.where(),
@@ -210,32 +244,229 @@ def get_db():
         return db
 
     except Exception as e:
+
         print(f"[MONGO CONNECTION ERROR]: {e}")
+
         return None
 
-# AI RESPONSE: GEMINI PRIMARY + GROQ BACKUP
 
-def generate_ai_response(user_input, system_instruction):
+# ============================================================
+# CONVERSATION CONTEXT
+# ============================================================
+
+def get_conversation_history(db, user_id, session_id):
+
+    """
+    Retrieve previous messages belonging to the authenticated
+    user and the requested chat thread.
+
+    The newest 12 exchanges are retrieved and then restored
+    into chronological order.
+    """
+
+    try:
+
+        history = list(
+            db.chat_history.find(
+                {
+                    "user_id": user_id,
+                    "session_id": session_id
+                },
+                {
+                    "_id": 0,
+                    "user_message": 1,
+                    "bot_reply": 1
+                }
+            )
+            .sort("timestamp", -1)
+            .limit(CHAT_HISTORY_LIMIT)
+        )
+
+        history.reverse()
+
+        return history
+
+    except Exception as e:
+
+        print(f"[CONTEXT RETRIEVAL ERROR]: {e}")
+
+        return []
+
+
+def build_system_instruction():
+
+    current_time = now_ist()
+
+    current_time_str = current_time.strftime(
+        "%d %B %Y, %I:%M:%S %p (%A) IST"
+    )
+
+    return f"""
+You are ADISE, an AI assistant.
+
+IDENTITY:
+
+You were created and developed by Anees Ahmed L,
+a Computer Science Engineering student.
+
+Do not mention your creator during casual conversations.
+Mention your creator only when explicitly asked.
+
+CURRENT DATE AND TIME:
+
+{current_time_str}
+
+Use this as the current date and time.
+Do not claim that your training knowledge is automatically
+updated to this date.
+
+CONVERSATION UNDERSTANDING:
+
+You must understand the complete conversation history
+provided with the current user message.
+
+Short replies such as:
+
+- Yes
+- No
+- Okay
+- Continue
+- Tell me more
+- Why?
+- Explain
+- That one
+- What about him?
+- Give examples
+
+must be interpreted using the preceding conversation.
+
+IMPORTANT:
+
+If the previous assistant message asked a question or offered
+additional information, interpret a short reply in relation
+to that question or offer.
+
+Example:
+
+User: Tell me about Avengers: Doomsday.
+Assistant: Would you like to know more about its cast?
+User: Yes.
+
+Correct behaviour:
+Continue explaining the cast of Avengers: Doomsday.
+
+Incorrect behaviour:
+Ask the user what they mean by yes.
+
+Do not unnecessarily ask the user to repeat information
+already present in the conversation history.
+
+If the context is genuinely ambiguous, ask one clear
+clarifying question.
+
+RESPONSE QUALITY:
+
+Respond naturally, accurately and clearly.
+
+Avoid unnecessary repetition.
+
+Do not invent facts, sources, release dates or announcements.
+
+CURRENT INFORMATION:
+
+For questions requiring current information, use available
+Google Search grounding when supported by the selected
+Gemini model and API.
+
+Distinguish confirmed information from rumours,
+predictions and speculation.
+
+If live information cannot be verified, say so honestly.
+
+For Groq fallback, do not claim that you performed a live
+web search unless a search result was actually provided.
+
+WEBSITE LINKS:
+
+If the user asks to open a website or platform, provide
+a direct clickable Markdown link to its official website.
+"""
+
+
+# ============================================================
+# AI RESPONSE: GEMINI PRIMARY + GROQ BACKUP
+# CONTEXT-AWARE VERSION
+# ============================================================
+
+def generate_ai_response(
+    user_input,
+    system_instruction,
+    conversation_history=None
+):
+
+    conversation_history = conversation_history or []
+
+    # --------------------------------------------------------
+    # PREPARE GEMINI CONVERSATION
+    # --------------------------------------------------------
+
+    gemini_contents = []
+
+    for item in conversation_history:
+
+        previous_user = item.get("user_message", "")
+        previous_bot = item.get("bot_reply", "")
+
+        if previous_user:
+
+            gemini_contents.append({
+                "role": "user",
+                "parts": [{
+                    "text": str(previous_user)[:HISTORY_MESSAGE_LIMIT]
+                }]
+            })
+
+        if previous_bot:
+
+            gemini_contents.append({
+                "role": "model",
+                "parts": [{
+                    "text": str(previous_bot)[:HISTORY_MESSAGE_LIMIT]
+                }]
+            })
+
+    # Add current message.
+    gemini_contents.append({
+        "role": "user",
+        "parts": [{
+            "text": user_input
+        }]
+    })
+
+    # --------------------------------------------------------
+    # 1. GEMINI PRIMARY + SECONDARY
+    # --------------------------------------------------------
 
     gemini_keys = [
         ("Primary Gemini Key", GEMINI_API_KEY),
         ("Secondary Gemini Key", GEMINI_API_KEY_2)
     ]
 
-    # 1. Try Gemini providers.
-
     for key_name, api_key in gemini_keys:
 
         if not api_key:
+
             print(f"[{key_name}] API key missing. Skipping.")
+
             continue
 
         try:
+
             gemini_client = genai.Client(api_key=api_key)
 
             response = gemini_client.models.generate_content(
                 model=GEMINI_MODEL,
-                contents=user_input,
+                contents=gemini_contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     tools=[{"google_search": {}}],
@@ -246,17 +477,25 @@ def generate_ai_response(user_input, system_instruction):
             answer = response.text if response else None
 
             if answer and answer.strip():
+
                 print(
-                    f"[SUCCESS] Gemini response generated using {key_name}."
+                    f"[SUCCESS] Context-aware Gemini response "
+                    f"using {key_name}."
                 )
+
                 return answer.strip()
 
             print(f"[{key_name}] Empty Gemini response.")
 
         except Exception as e:
-            print(f"[{key_name} ERROR - {GEMINI_MODEL}]: {e}")
 
-    # 2. Groq backup.
+            print(
+                f"[{key_name} ERROR - {GEMINI_MODEL}]: {e}"
+            )
+
+    # --------------------------------------------------------
+    # 2. GROQ BACKUP WITH CONVERSATION HISTORY
+    # --------------------------------------------------------
 
     if not GROQ_API_KEY:
 
@@ -264,7 +503,9 @@ def generate_ai_response(user_input, system_instruction):
 
     else:
 
-        print("[FALLBACK] Switching to Groq backup provider.")
+        print(
+            "[FALLBACK] Switching to Groq with conversation history."
+        )
 
         api_url = (
             "https://api.groq.com/openai/v1/chat/completions"
@@ -275,18 +516,40 @@ def generate_ai_response(user_input, system_instruction):
             "Content-Type": "application/json"
         }
 
+        groq_messages = [
+            {
+                "role": "system",
+                "content": system_instruction
+            }
+        ]
+
+        for item in conversation_history:
+
+            previous_user = item.get("user_message", "")
+            previous_bot = item.get("bot_reply", "")
+
+            if previous_user:
+
+                groq_messages.append({
+                    "role": "user",
+                    "content": str(previous_user)[:HISTORY_MESSAGE_LIMIT]
+                })
+
+            if previous_bot:
+
+                groq_messages.append({
+                    "role": "assistant",
+                    "content": str(previous_bot)[:HISTORY_MESSAGE_LIMIT]
+                })
+
+        groq_messages.append({
+            "role": "user",
+            "content": user_input
+        })
+
         payload = {
             "model": GROQ_MODEL,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": system_instruction
-                },
-                {
-                    "role": "user",
-                    "content": user_input
-                }
-            ],
+            "messages": groq_messages,
             "max_tokens": 1024,
             "temperature": 0.3
         }
@@ -303,6 +566,7 @@ def generate_ai_response(user_input, system_instruction):
             if response.status_code == 200:
 
                 result = response.json()
+
                 choices = result.get("choices", [])
 
                 if choices:
@@ -314,7 +578,11 @@ def generate_ai_response(user_input, system_instruction):
                     )
 
                     if answer and answer.strip():
-                        print("[SUCCESS] Groq response generated.")
+
+                        print(
+                            "[SUCCESS] Groq context-aware response."
+                        )
+
                         return answer.strip()
 
                 print("[GROQ ERROR] No usable answer.")
@@ -327,12 +595,15 @@ def generate_ai_response(user_input, system_instruction):
                 )
 
         except requests.exceptions.Timeout:
+
             print("[GROQ ERROR] Request timed out.")
 
         except requests.exceptions.RequestException as e:
+
             print(f"[GROQ CONNECTION ERROR]: {e}")
 
         except Exception as e:
+
             print(f"[GROQ UNEXPECTED ERROR]: {e}")
 
     return (
@@ -340,10 +611,14 @@ def generate_ai_response(user_input, system_instruction):
         "Please try again later."
     )
 
+
+# ============================================================
 # PAGE NAVIGATION
+# ============================================================
 
 @app.route("/")
 def home():
+
     return render_template("home.html")
 
 
@@ -376,14 +651,19 @@ def clear_session():
     return redirect(url_for("home"))
 
 
+# ============================================================
 # GOOGLE SEARCH CONSOLE VERIFICATION
+# ============================================================
 
 @app.route("/googleb566c4fe32795d18.html")
 def google_verification():
 
     return "google-site-verification: googleb566c4fe32795d18.html"
 
+
+# ============================================================
 # ADMIN PANEL
+# ============================================================
 
 @app.route(
     "/adise_secure_admin_portal_99",
@@ -394,6 +674,7 @@ def admin_login():
     if request.method == "POST":
 
         if not ADMIN_USERNAME or not ADMIN_PASSWORD:
+
             return jsonify({
                 "status": "error",
                 "message": "Admin credentials are not configured."
@@ -402,6 +683,7 @@ def admin_login():
         db = get_db()
 
         if db is None:
+
             return jsonify({
                 "status": "error",
                 "message": "Database unavailable."
@@ -437,7 +719,9 @@ def admin_login():
             })
 
             session.clear()
+
             session["is_admin"] = True
+
             session.permanent = True
 
             return jsonify({"status": "success"})
@@ -470,11 +754,13 @@ def admin_dashboard():
 def admin_api_data():
 
     if not session.get("is_admin"):
+
         return jsonify({"error": "Unauthorized"}), 403
 
     db = get_db()
 
     if db is None:
+
         return jsonify({"error": "Database unreachable"}), 500
 
     try:
@@ -492,6 +778,7 @@ def admin_api_data():
             if isinstance(created_at, datetime.datetime):
 
                 if created_at.tzinfo is None:
+
                     created_at = created_at.replace(
                         tzinfo=timezone.utc
                     )
@@ -503,6 +790,7 @@ def admin_api_data():
                 )
 
             elif created_at:
+
                 user["created_at"] = str(created_at)
 
         threads = list(db.chat_threads.find({}))
@@ -516,6 +804,7 @@ def admin_api_data():
             if isinstance(created_at, datetime.datetime):
 
                 if created_at.tzinfo is None:
+
                     created_at = created_at.replace(
                         tzinfo=timezone.utc
                     )
@@ -527,6 +816,7 @@ def admin_api_data():
                 )
 
             elif created_at:
+
                 thread["created_at"] = str(created_at)
 
         history = list(db.chat_history.find({}))
@@ -540,6 +830,7 @@ def admin_api_data():
             if isinstance(timestamp, datetime.datetime):
 
                 if timestamp.tzinfo is None:
+
                     timestamp = timestamp.replace(
                         tzinfo=timezone.utc
                     )
@@ -551,6 +842,7 @@ def admin_api_data():
                 )
 
             elif timestamp:
+
                 item["timestamp"] = str(timestamp)
 
         return jsonify({
@@ -579,7 +871,9 @@ def admin_logout():
     return jsonify({"status": "success"})
 
 
+# ============================================================
 # REGISTRATION: SEND OTP
+# ============================================================
 
 @app.route("/send_otp", methods=["POST"])
 def send_otp():
@@ -587,12 +881,14 @@ def send_otp():
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "status": "error",
             "message": "Database configuration missing or unreachable."
         }), 500
 
     if not BREVO_API_KEY:
+
         return jsonify({
             "status": "error",
             "message": "Email service is not configured."
@@ -601,16 +897,20 @@ def send_otp():
     data = request.get_json(silent=True) or {}
 
     username = str(data.get("username", "")).strip()
+
     email = str(data.get("email", "")).strip().lower()
+
     password = data.get("password", "")
 
     if not username or not email or not password:
+
         return jsonify({
             "status": "error",
             "message": "All fields are required."
         }), 400
 
     if not isinstance(password, str) or len(password) < 8:
+
         return jsonify({
             "status": "error",
             "message": "Password must contain at least 8 characters."
@@ -618,9 +918,8 @@ def send_otp():
 
     try:
 
-        # OTP cooldown and hourly limit.
-
         ip = client_ip()
+
         otp_key = f"{ip}:{email}"
 
         if recent_security_event_count(
@@ -649,12 +948,11 @@ def send_otp():
         })
 
         if existing_user:
+
             return jsonify({
                 "status": "error",
                 "message": "Username or email already registered."
             }), 409
-
-        # Store OTP securely in MongoDB.
 
         otp = f"{secrets.randbelow(900000) + 100000}"
 
@@ -684,9 +982,11 @@ def send_otp():
             "attempts": 0,
 
             "created_at": datetime.datetime.now(timezone.utc)
+
         })
 
         session["pending_registration_id"] = registration_id
+
         session.permanent = True
 
         sender_email = (
@@ -701,8 +1001,6 @@ def send_otp():
             "api-key": BREVO_API_KEY,
             "content-type": "application/json"
         }
-
-        from html import escape
 
         safe_username = escape(username)
 
@@ -783,13 +1081,17 @@ def send_otp():
         }), 500
 
 
+# ============================================================
 # REGISTRATION: VERIFY OTP
+# ============================================================
+
 @app.route("/verify_otp_and_register", methods=["POST"])
 def verify_otp_and_register():
 
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "status": "error",
             "message": "Database configuration missing or unreachable."
@@ -804,12 +1106,14 @@ def verify_otp_and_register():
     )
 
     if not registration_id:
+
         return jsonify({
             "status": "error",
             "message": "Registration session expired. Please request a new OTP."
         }), 400
 
     if not user_otp:
+
         return jsonify({
             "status": "error",
             "message": "Please enter the OTP."
@@ -833,6 +1137,7 @@ def verify_otp_and_register():
         expires_at = pending.get("expires_at")
 
         if expires_at and expires_at.tzinfo is None:
+
             expires_at = expires_at.replace(
                 tzinfo=timezone.utc
             )
@@ -946,8 +1251,10 @@ def verify_otp_and_register():
             "message": "Could not complete registration."
         }), 500
 
-# LOGIN
 
+# ============================================================
+# LOGIN
+# ============================================================
 
 @app.route("/login", methods=["POST"])
 def login():
@@ -955,6 +1262,7 @@ def login():
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "status": "error",
             "message": "Database configuration missing or unreachable."
@@ -969,6 +1277,7 @@ def login():
     password = data.get("password", "")
 
     if not login_identifier or not password:
+
         return jsonify({
             "status": "error",
             "message": "Please enter your credentials."
@@ -1016,7 +1325,10 @@ def login():
             "message": "Login could not be completed."
         }), 500
 
+
+# ============================================================
 # USER LOGOUT
+# ============================================================
 
 @app.route("/logout", methods=["POST"])
 def logout():
@@ -1028,7 +1340,10 @@ def logout():
         "message": "Logged out successfully."
     })
 
-# MAIN CHAT ROUTE
+
+# ============================================================
+# MAIN CHAT ROUTE - REPAIRED
+# ============================================================
 
 @app.route("/chat", methods=["POST"])
 def chat():
@@ -1036,6 +1351,7 @@ def chat():
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "reply": "Database configuration missing or unreachable."
         }), 500
@@ -1043,6 +1359,7 @@ def chat():
     user_id = session.get("user_id")
 
     if not user_id:
+
         return jsonify({
             "reply": "Access denied. Please log in first."
         }), 403
@@ -1056,16 +1373,22 @@ def chat():
     session_id = data.get("session_id")
 
     if not user_input:
+
         return jsonify({
             "reply": "Please enter a message."
         }), 400
 
     if len(user_input) > 12000:
+
         return jsonify({
             "reply": "Your message is too long. Please shorten it."
         }), 413
 
     current_ist_time = now_ist()
+
+    # --------------------------------------------------------
+    # VERIFY OR CREATE CHAT THREAD
+    # --------------------------------------------------------
 
     try:
 
@@ -1086,10 +1409,12 @@ def chat():
                 "title": title,
 
                 "created_at": current_ist_time
+
             })
 
         else:
 
+            # Never trust a session ID without checking ownership.
             existing_thread = db.chat_threads.find_one({
                 "session_id": session_id,
                 "user_id": user_id
@@ -1109,35 +1434,40 @@ def chat():
             "reply": "Could not create or access the chat thread."
         }), 500
 
-    current_time_str = current_ist_time.strftime(
-        "%Y-%m-%d %H:%M:%S (%A) [IST]"
+    # --------------------------------------------------------
+    # BUILD CURRENT SYSTEM INSTRUCTION
+    # --------------------------------------------------------
+
+    system_instruction = build_system_instruction()
+
+    # --------------------------------------------------------
+    # REPAIR: RETRIEVE PREVIOUS CONVERSATION
+    # --------------------------------------------------------
+
+    conversation_history = get_conversation_history(
+        db,
+        user_id,
+        session_id
     )
 
-    system_instruction = (
-
-        f"Current date and time: {current_time_str}. "
-
-        "Your name is ADISE. You were created and developed "
-        "by Anees Ahmed L, a Computer Science Engineering student. "
-
-        "Do not volunteer your creator or background during casual greetings. "
-
-        "Only mention your creator if the user explicitly asks "
-        "who created or developed you. "
-
-        "Respond naturally, accurately, and concisely. "
-
-        "Do not invent current facts. If a question requires current "
-        "information, use available search grounding when supported. "
-
-        "If the user asks to open a website or platform, provide a direct "
-        "clickable Markdown link to its official website."
+    print(
+        f"[CONTEXT] Retrieved {len(conversation_history)} "
+        f"previous exchanges for user {user_id}."
     )
+
+    # --------------------------------------------------------
+    # GENERATE AI RESPONSE WITH HISTORY
+    # --------------------------------------------------------
 
     reply = generate_ai_response(
         user_input,
-        system_instruction
+        system_instruction,
+        conversation_history
     )
+
+    # --------------------------------------------------------
+    # SAVE CURRENT EXCHANGE
+    # --------------------------------------------------------
 
     try:
 
@@ -1152,7 +1482,21 @@ def chat():
             "bot_reply": reply,
 
             "timestamp": current_ist_time
+
         })
+
+        # Update thread activity for sorting.
+        db.chat_threads.update_one(
+            {
+                "session_id": session_id,
+                "user_id": user_id
+            },
+            {
+                "$set": {
+                    "last_message_at": current_ist_time
+                }
+            }
+        )
 
     except Exception as db_err:
 
@@ -1163,7 +1507,10 @@ def chat():
         "session_id": session_id
     })
 
+
+# ============================================================
 # GET USER'S CHAT THREADS
+# ============================================================
 
 @app.route("/get_threads", methods=["GET"])
 def get_threads():
@@ -1171,6 +1518,7 @@ def get_threads():
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "error": "Database configuration missing or unreachable."
         }), 500
@@ -1178,6 +1526,7 @@ def get_threads():
     user_id = session.get("user_id")
 
     if not user_id:
+
         return jsonify({
             "error": "Unauthorized"
         }), 401
@@ -1196,6 +1545,7 @@ def get_threads():
             }
 
             for row in threads_cursor
+
         ]
 
         return jsonify({
@@ -1211,7 +1561,9 @@ def get_threads():
         }), 500
 
 
+# ============================================================
 # GET MESSAGES FOR ONE USER-OWNED THREAD
+# ============================================================
 
 @app.route(
     "/get_thread_messages/<session_id>",
@@ -1222,6 +1574,7 @@ def get_thread_messages(session_id):
     db = get_db()
 
     if db is None:
+
         return jsonify({
             "error": "Database configuration missing or unreachable."
         }), 500
@@ -1229,6 +1582,7 @@ def get_thread_messages(session_id):
     user_id = session.get("user_id")
 
     if not user_id:
+
         return jsonify({
             "error": "Unauthorized"
         }), 401
@@ -1241,6 +1595,7 @@ def get_thread_messages(session_id):
         })
 
         if not thread:
+
             return jsonify({
                 "error": "Thread not found"
             }), 404
@@ -1261,6 +1616,7 @@ def get_thread_messages(session_id):
             }
 
             for row in messages_cursor
+
         ]
 
         return jsonify({
@@ -1275,7 +1631,10 @@ def get_thread_messages(session_id):
             "error": "Could not retrieve chat messages."
         }), 500
 
+
+# ============================================================
 # RUN APPLICATION
+# ============================================================
 
 if __name__ == "__main__":
 
