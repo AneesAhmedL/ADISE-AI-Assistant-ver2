@@ -3,603 +3,663 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>ADISE - Workspace</title>
+    <title>ADISE 2.0 - AI Assistant</title>
 
-    <link rel="icon" type="image/png"
-          href="{{ url_for('static', filename='images/ADISE2-Rlogo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
 
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/chat.css') }}">
-
-    <!-- KaTeX CSS -->
+    <!-- KaTeX -->
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 
     <style>
-        html, body {
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            font-family: -apple-system, BlinkMacSystemFont,
-                "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        }
-
-        .app-container {
-            display: flex;
-            height: 100vh;
-            height: 100dvh;
-            width: 100vw;
-            overflow: hidden;
-            position: relative;
-        }
-
-        /* Sidebar */
-
-        .sidebar {
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-            padding: 16px 12px;
+        * {
             box-sizing: border-box;
-            background: #1e1e2f;
-            color: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #0b0f19;
+            color: #e5e7eb;
+            font-family: Arial, sans-serif;
+        }
+
+        #appContainer {
+            display: flex;
+            min-height: 100vh;
+            width: 100%;
+        }
+
+        /* SIDEBAR */
+
+        #sidebar {
             width: 260px;
-            flex-shrink: 0;
-            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            z-index: 100;
-        }
-
-        /* Mobile Header */
-
-        .mobile-header {
-            display: none;
-            align-items: center;
-            padding: 10px 16px;
-            background: #161622;
-            color: white;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-
-        .menu-toggle-btn {
-            background: none;
-            border: none;
-            color: white;
-            font-size: 1.4rem;
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: 6px;
-        }
-
-        /* Mobile Sidebar */
-
-        @media (max-width: 768px) {
-            .sidebar {
-                position: absolute;
-                top: 0;
-                left: 0;
-                height: 100%;
-                transform: translateX(-100%);
-            }
-
-            .app-container.sidebar-active .sidebar {
-                transform: translateX(0);
-                box-shadow: 5px 0 25px rgba(0,0,0,0.5);
-            }
-
-            .mobile-header {
-                display: flex;
-            }
-        }
-
-        /* Main Chat */
-
-        .chat-main {
+            min-width: 260px;
+            background: #111827;
+            border-right: 1px solid #273244;
             display: flex;
             flex-direction: column;
+            padding: 18px;
+        }
+
+        .sidebar-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .sidebar-header h2 {
+            font-size: 21px;
+            margin: 0;
+            color: #ffffff;
+        }
+
+        #newChatBtn {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #374151;
+            border-radius: 9px;
+            background: #1f2937;
+            color: #ffffff;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        #newChatBtn:hover {
+            background: #293548;
+        }
+
+        .sidebar-section-title {
+            font-size: 12px;
+            color: #9ca3af;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #threadsList {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .thread-item {
+            width: 100%;
+            text-align: left;
+            padding: 11px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #d1d5db;
+            cursor: pointer;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .thread-item:hover,
+        .thread-item.active {
+            background: #263449;
+            color: #ffffff;
+        }
+
+        .empty-threads {
+            color: #9ca3af;
+            font-size: 13px;
+        }
+
+        #logoutBtn {
+            margin-top: 15px;
+            padding: 11px;
+            background: #1f2937;
+            color: #fca5a5;
+            border: 1px solid #374151;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        /* MAIN CHAT */
+
+        #mainContent {
             flex: 1;
             min-width: 0;
-            height: 100%;
-            overflow: hidden;
-            position: relative;
-            background: #0f0f17;
-        }
-
-        .chat-messages {
-            flex: 1;
-            min-height: 0;
-            overflow-y: auto;
-            padding: 20px;
             display: flex;
             flex-direction: column;
-            gap: 16px;
+            height: 100vh;
         }
 
-        /* Welcome Box */
+        .topbar {
+            min-height: 65px;
+            padding: 15px 22px;
+            border-bottom: 1px solid #273244;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
 
-        .welcome-box {
-            background: linear-gradient(
-                135deg,
-                rgba(99, 102, 241, 0.1),
-                rgba(168, 85, 247, 0.05)
-            );
-            border: 1px solid rgba(99, 102, 241, 0.2);
-            border-radius: 16px;
-            padding: 24px;
+        .topbar h1 {
+            margin: 0;
+            font-size: 19px;
+        }
+
+        #menuToggleBtn {
+            display: none;
+            background: transparent;
+            border: none;
+            color: #ffffff;
+            font-size: 23px;
+            cursor: pointer;
+        }
+
+        /* CHAT MESSAGES */
+
+        #chatMessages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .welcome-message {
+            margin: auto;
             text-align: center;
             max-width: 500px;
-            margin: auto;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            color: #d1d5db;
         }
 
-        /* Input */
-
-        .input-container {
-            padding: 16px;
-            box-sizing: border-box;
-            background: #161622;
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            border-top: 1px solid rgba(255,255,255,0.08);
+        .welcome-message h2 {
+            color: #ffffff;
+            font-size: 28px;
         }
 
-        .recent-chats {
-            flex: 1;
-            min-height: 0;
-            overflow-y: auto;
-            margin-top: 16px;
+        .welcome-message p {
+            color: #9ca3af;
+            line-height: 1.7;
         }
-
-        .recent-chats h3 {
-            font-size: 0.75rem;
-            letter-spacing: 1px;
-            color: #8e8ea0;
-            margin-bottom: 8px;
-        }
-
-        /* Message Content */
 
         .message {
+            width: fit-content;
+            max-width: 85%;
+            line-height: 1.7;
             overflow-wrap: anywhere;
-            word-break: break-word;
         }
 
-        .message pre {
-            max-width: 100%;
+        .user-message {
+            align-self: flex-end;
+            background: #263449;
+            color: #ffffff;
+            padding: 13px 17px;
+            border-radius: 15px 15px 3px 15px;
+        }
+
+        .bot-message {
+            align-self: flex-start;
+            background: #151e2c;
+            color: #e5e7eb;
+            padding: 15px 18px;
+            border-radius: 15px 15px 15px 3px;
+            width: fit-content;
+            max-width: 90%;
+        }
+
+        .error-message {
+            align-self: flex-start;
+            background: #3b1d25;
+            color: #fecaca;
+            padding: 13px 17px;
+            border-radius: 10px;
+            max-width: 85%;
+        }
+
+        .message-content {
+            overflow-wrap: anywhere;
+        }
+
+        .message-content p {
+            margin: 8px 0;
+        }
+
+        .message-content h1,
+        .message-content h2,
+        .message-content h3 {
+            color: #ffffff;
+            margin-top: 18px;
+        }
+
+        .message-content pre {
+            background: #080d16;
+            padding: 14px;
+            border-radius: 9px;
             overflow-x: auto;
         }
 
-        .message img {
+        .message-content code {
+            background: #080d16;
+            padding: 3px 5px;
+            border-radius: 4px;
+        }
+
+        .message-content pre code {
+            padding: 0;
+            background: transparent;
+        }
+
+        .message-content blockquote {
+            border-left: 3px solid #64748b;
+            padding-left: 13px;
+            color: #cbd5e1;
+            margin-left: 0;
+        }
+
+        .message-content img {
             max-width: 100%;
             height: auto;
         }
 
-        .message a {
-            color: #818cf8;
-            text-decoration: underline;
-        }
+        /* BORDERLESS TABLES */
 
         .message table {
-            display: block;
+            width: 100%;
             max-width: 100%;
-            overflow-x: auto;
+            border: none !important;
             border-collapse: collapse;
+            border-spacing: 0;
+            margin: 14px 0;
+            display: block;
+            overflow-x: auto;
         }
 
-        /* Mobile Input */
+        .message table thead,
+        .message table tbody,
+        .message table tr,
+        .message table th,
+        .message table td {
+            border: none !important;
+        }
 
-        @media (max-width: 600px) {
-            .chat-messages {
+        .message th,
+        .message td {
+            padding: 12px 16px;
+            text-align: left;
+            vertical-align: top;
+            background: transparent !important;
+        }
+
+        .message th {
+            font-weight: 700;
+            color: #a5b4fc;
+        }
+
+        .message tr {
+            border: none !important;
+        }
+
+        /* SOURCE SECTION */
+
+        .sources-section {
+            margin-top: 18px;
+            padding-top: 12px;
+            border-top: 1px solid #344155;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sources-heading {
+            font-size: 14px;
+            color: #a5b4fc;
+            margin: 0 0 3px;
+        }
+
+        .source-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 11px;
+            background: #0e1725;
+            border-radius: 9px;
+        }
+
+        .source-info {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .source-title {
+            color: #f3f4f6;
+            font-size: 13px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .source-website,
+        .source-date {
+            color: #9ca3af;
+            font-size: 11px;
+            overflow-wrap: anywhere;
+        }
+
+        .source-open-button {
+            flex-shrink: 0;
+            text-decoration: none;
+            background: #263449;
+            color: #ffffff;
+            padding: 8px 11px;
+            border-radius: 7px;
+            font-size: 12px;
+            transition: background 0.2s;
+        }
+
+        .source-open-button:hover {
+            background: #3b506c;
+        }
+
+        /* TYPING INDICATOR */
+
+        .typing-indicator {
+            color: #a5b4fc;
+            font-style: italic;
+            opacity: 0.85;
+        }
+
+        /* INPUT AREA */
+
+        .input-area {
+            padding: 16px 22px 22px;
+            border-top: 1px solid #273244;
+            background: #0b0f19;
+        }
+
+        .input-wrapper {
+            display: flex;
+            gap: 10px;
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        #userInput {
+            flex: 1;
+            min-width: 0;
+            resize: vertical;
+            min-height: 48px;
+            max-height: 140px;
+            padding: 13px 15px;
+            border-radius: 10px;
+            border: 1px solid #374151;
+            background: #151e2c;
+            color: #ffffff;
+            font-size: 15px;
+            outline: none;
+        }
+
+        #userInput:focus {
+            border-color: #64748b;
+        }
+
+        #sendBtn {
+            min-width: 75px;
+            padding: 0 17px;
+            border: none;
+            border-radius: 9px;
+            background: #334155;
+            color: #ffffff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        #sendBtn:hover {
+            background: #475569;
+        }
+
+        #sendBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* MOBILE */
+
+        @media (max-width: 768px) {
+            #sidebar {
+                position: fixed;
+                left: -280px;
+                top: 0;
+                bottom: 0;
+                z-index: 1000;
+                transition: left 0.25s ease;
+            }
+
+            #sidebar.open {
+                left: 0;
+            }
+
+            #menuToggleBtn {
+                display: block;
+            }
+
+            #mainContent {
+                width: 100%;
+            }
+
+            #chatMessages {
+                padding: 16px;
+            }
+
+            .message {
+                max-width: 95%;
+            }
+
+            .bot-message {
+                max-width: 95%;
                 padding: 12px;
             }
 
-            .input-container {
-                padding: 10px;
-                gap: 8px;
+            .input-area {
+                padding: 12px;
             }
 
-            .welcome-box {
-                padding: 18px;
+            .source-card {
+                align-items: flex-start;
+                flex-direction: column;
             }
 
-            #userInput {
-                min-width: 0;
-                font-size: 16px;
+            .source-open-button {
+                align-self: flex-start;
             }
 
-            #sendBtn {
-                padding: 12px 14px !important;
+            .message table {
+                font-size: 0.85rem;
+            }
+
+            .message th,
+            .message td {
+                padding: 9px 8px;
             }
         }
-        /* Clean borderless AI tables */
-
-.message table {
-    width: 100%;
-    max-width: 100%;
-    border: none !important;
-    border-collapse: collapse;
-    border-spacing: 0;
-    margin: 14px 0;
-    display: table;
-}
-
-.message thead,
-.message tbody,
-.message tr,
-.message th,
-.message td {
-    border: none !important;
-}
-
-.message th,
-.message td {
-    padding: 12px 16px;
-    text-align: left;
-    vertical-align: top;
-    background: transparent;
-}
-
-.message th {
-    font-weight: 700;
-    color: #a5b4fc;
-}
-
-.message tr {
-    border-bottom: 1px solid rgba(255,255,255,0.07) !important;
-}
-
-.message tr:last-child {
-    border-bottom: none !important;
-}
-
-@media (max-width: 600px) {
-    .message table {
-        font-size: 0.85rem;
-    }
-
-    .message th,
-    .message td {
-        padding: 9px 8px;
-    }
-}
     </style>
 </head>
 
 <body>
 
-    <div class="app-container" id="appContainer">
+<div id="appContainer">
 
-        <!-- SIDEBAR -->
+    <!-- SIDEBAR -->
 
-        <aside class="sidebar" id="sidebar">
+    <aside id="sidebar">
 
-            <a href="{{ url_for('home') }}"
-               class="sidebar-btn home-btn">
-                🏠 <span class="btn-text">Home</span>
-            </a>
+        <div class="sidebar-header">
+            <h2>ADISE 2.0</h2>
+        </div>
+
+        <button id="newChatBtn" type="button">
+            + New Chat
+        </button>
+
+        <div class="sidebar-section-title">
+            Recent Conversations
+        </div>
+
+        <div id="threadsList"></div>
+
+        <button id="logoutBtn" type="button">
+            Logout
+        </button>
+
+    </aside>
+
+    <!-- MAIN CHAT -->
+
+    <main id="mainContent">
+
+        <header class="topbar">
 
             <button
-                class="sidebar-btn new-chat-btn"
-                id="newChatBtn"
-                type="button">
-                + <span class="btn-text">New Chat</span>
-            </button>
-
-            <div class="recent-chats">
-
-                <h3>RECENT CHATS</h3>
-
-                <div id="threadsList"></div>
-
-            </div>
-
-            <!-- LOGOUT -->
-
-            <button
-                class="sidebar-btn logout-btn"
-                id="logoutBtn"
+                id="menuToggleBtn"
                 type="button"
-                style="
-                    margin-top: auto;
-                    width: 100%;
-                    background: linear-gradient(135deg, #e11d48, #9f1239);
-                    color: #ffffff;
-                    border: none;
-                    border-radius: 8px;
-                    padding: 12px 8px;
-                    font-size: 0.95rem;
-                    font-weight: 600;
-                    cursor: pointer;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    gap: 8px;
-                    box-shadow: 0 4px 12px rgba(225, 29, 72, 0.25);
-                    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-                ">
-
-                🚪 <span class="btn-text">Logout</span>
-
+                aria-label="Toggle sidebar"
+            >
+                ☰
             </button>
 
-        </aside>
+            <h1>ADISE Assistant</h1>
 
+        </header>
 
-        <!-- MAIN CHAT INTERFACE -->
+        <!-- MESSAGES -->
 
-        <main class="chat-main">
+        <section id="chatMessages">
 
-            <!-- MOBILE HEADER -->
-
-            <div class="mobile-header">
-
-                <button
-                    class="menu-toggle-btn"
-                    id="menuToggleBtn"
-                    type="button"
-                    aria-label="Toggle sidebar">
-                    ☰
-                </button>
-
-                <span style="
-                    font-weight: 600;
-                    margin-left: 10px;
-                    font-size: 1rem;
-                ">
-                    ADISE Workspace
-                </span>
-
+            <div class="welcome-message">
+                <h2>Welcome to ADISE</h2>
+                <p>
+                    Your AI assistant. Ask anything to get started.
+                </p>
             </div>
 
+        </section>
 
-            <!-- CHAT MESSAGES -->
+        <!-- INPUT -->
 
-            <div id="chatMessages" class="chat-messages">
+        <footer class="input-area">
 
-                <div class="welcome-box">
+            <div class="input-wrapper">
 
-                    <div style="
-                        font-size: 1.3rem;
-                        font-weight: 700;
-                        color: #818cf8;
-                        margin-bottom: 6px;
-                    ">
-                        Hello, {{ username }} ✨
-                    </div>
-
-                    <div style="
-                        color: #cbd5e1;
-                        font-size: 0.95rem;
-                        line-height: 1.5;
-                    ">
-                        Welcome to ADISE. Ask anything, solve complex
-                        equations, or explore ideas with real-time
-                        web intelligence.
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- INPUT AREA -->
-
-            <div class="input-container">
-
-                <input
-                    type="text"
+                <textarea
                     id="userInput"
-                    placeholder="Ask ADISE anything..."
-                    autocomplete="off"
-                    style="
-                        flex: 1;
-                        min-width: 0;
-                        padding: 12px 16px;
-                        border-radius: 8px;
-                        border: 1px solid rgba(255,255,255,0.15);
-                        background: #1e1e2f;
-                        color: white;
-                        outline: none;
-                    "
-                >
+                    placeholder="Message ADISE..."
+                    rows="1"
+                    aria-label="Message ADISE"
+                ></textarea>
 
-                <button
-                    id="sendBtn"
-                    type="button"
-                    style="
-                        padding: 12px 20px;
-                        background: #6366f1;
-                        color: white;
-                        border: none;
-                        border-radius: 8px;
-                        font-weight: 600;
-                        cursor: pointer;
-                    ">
+                <button id="sendBtn" type="button">
                     Send
                 </button>
 
             </div>
 
-        </main>
+        </footer>
 
-    </div>
+    </main>
 
+</div>
 
-    <!-- =====================================================
-         EXTERNAL JAVASCRIPT LIBRARIES
-    ====================================================== -->
+<!-- MARKDOWN -->
 
-    <!-- Markdown -->
-    <script defer
-        src="https://cdn.jsdelivr.net/npm/marked/marked.min.js">
-    </script>
+<script
+    defer
+    src="https://cdn.jsdelivr.net/npm/marked/marked.min.js">
+</script>
 
-    <!-- HTML Sanitizer -->
-    <script defer
-        src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js">
-    </script>
+<!-- HTML SANITIZATION -->
 
-    <!-- KaTeX -->
-    <script defer
-        src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js">
-    </script>
+<script
+    defer
+    src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js">
+</script>
 
-    <!-- KaTeX Auto Render -->
-    <script defer
-        src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js">
-    </script>
+<!-- KATEX -->
 
-    <!-- ADISE Application JavaScript -->
-    <script defer
-        src="{{ url_for('static', filename='js/app.js') }}">
-    </script>
+<script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js">
+</script>
 
+<script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js">
+</script>
 
-    <!-- =====================================================
-         MOBILE SIDEBAR & LOGOUT
-    ====================================================== -->
+<!-- ADISE APPLICATION -->
 
-    <script>
+<script
+    defer
+    src="{{ url_for('static', filename='js/app.js') }}">
+</script>
 
-        document.addEventListener("DOMContentLoaded", () => {
+<script>
+document.addEventListener("DOMContentLoaded", () => {
 
-            const menuToggleBtn =
-                document.getElementById("menuToggleBtn");
+    const sidebar = document.getElementById("sidebar");
+    const menuToggleBtn = document.getElementById("menuToggleBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
 
-            const appContainer =
-                document.getElementById("appContainer");
+    // MOBILE SIDEBAR
 
-            const sidebar =
-                document.getElementById("sidebar");
-
-            const logoutBtn =
-                document.getElementById("logoutBtn");
-
-
-            // MOBILE SIDEBAR TOGGLE
-
-            menuToggleBtn?.addEventListener("click", (event) => {
-
-                event.stopPropagation();
-
-                appContainer.classList.toggle("sidebar-active");
-
-            });
-
-
-            // CLOSE SIDEBAR AFTER SELECTING AN ITEM
-
-            sidebar.addEventListener("click", (event) => {
-
-                if (window.innerWidth <= 768) {
-
-                    if (
-                        event.target.closest("a") ||
-                        event.target.closest("button") ||
-                        event.target.closest(".chat-thread-item")
-                    ) {
-
-                        appContainer.classList.remove(
-                            "sidebar-active"
-                        );
-
-                    }
-
-                }
-
-            });
-
-
-            // CLOSE WHEN CLICKING OUTSIDE
-
-            document.addEventListener("click", (event) => {
-
-                if (
-                    window.innerWidth <= 768 &&
-                    appContainer.classList.contains("sidebar-active")
-                ) {
-
-                    if (
-                        !sidebar.contains(event.target) &&
-                        !menuToggleBtn?.contains(event.target)
-                    ) {
-
-                        appContainer.classList.remove(
-                            "sidebar-active"
-                        );
-
-                    }
-
-                }
-
-            });
-
-
-            // RESET MOBILE SIDEBAR ON DESKTOP RESIZE
-
-            window.addEventListener("resize", () => {
-
-                if (window.innerWidth > 768) {
-
-                    appContainer.classList.remove(
-                        "sidebar-active"
-                    );
-
-                }
-
-            });
-
-
-            // LOGOUT
-
-            async function handleLogout() {
-
-                logoutBtn.disabled = true;
-
-                try {
-
-                    const response = await fetch("/logout", {
-                        method: "POST",
-                        credentials: "same-origin"
-                    });
-
-                    if (response.ok) {
-
-                        localStorage.removeItem(
-                            "current_session_id"
-                        );
-
-                        window.location.href = "/login_page";
-
-                    } else {
-
-                        logoutBtn.disabled = false;
-
-                        console.error("Logout request failed.");
-
-                    }
-
-                } catch (error) {
-
-                    logoutBtn.disabled = false;
-
-                    console.error("Logout failed:", error);
-
-                }
-
-            }
-
-            logoutBtn?.addEventListener(
-                "click",
-                handleLogout
-            );
-
+    if (menuToggleBtn && sidebar) {
+        menuToggleBtn.addEventListener("click", () => {
+            sidebar.classList.toggle("open");
         });
+    }
 
-    </script>
+    // CLOSE SIDEBAR AFTER SELECTING A THREAD
+
+    if (sidebar) {
+        sidebar.addEventListener("click", event => {
+            if (
+                event.target.classList.contains("thread-item") &&
+                window.innerWidth <= 768
+            ) {
+                sidebar.classList.remove("open");
+            }
+        });
+    }
+
+    // LOGOUT
+
+    if (logoutBtn) {
+        logoutBtn.addEventListener("click", async () => {
+            try {
+                const response = await fetch("/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                if (response.ok) {
+                    localStorage.removeItem("current_session_id");
+                    window.location.href = "/login_page";
+                } else {
+                    alert("Unable to log out. Please try again.");
+                }
+
+            } catch (error) {
+                console.error("[ADISE] Logout error:", error);
+                alert("Connection error during logout.");
+            }
+        });
+    }
+
+});
+</script>
 
 </body>
 </html>
