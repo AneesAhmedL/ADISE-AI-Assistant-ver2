@@ -1,7 +1,6 @@
 
 /* =========================================
-   ADISE 2.0 — IRON GOTHAM EDITION
-   Crimson Red • Electric Blue • Obsidian
+   ADISE 2.0 
 ========================================= */
 
 :root {
@@ -84,8 +83,7 @@ input:focus-visible {
     width: 260px;
     min-width: 260px;
 
-    background:
-        linear-gradient(180deg, #0B101A, #070A11);
+    background: linear-gradient(180deg, #0B101A, #070A11);
 
     border-right: 1px solid rgba(69, 200, 255, 0.18);
     padding: 22px 15px;
@@ -130,8 +128,12 @@ input:focus-visible {
 }
 
 .new-chat-btn {
-    background:
-        linear-gradient(110deg, #A80D20, #F52B3B 55%, #A80D20);
+    background: linear-gradient(
+        110deg,
+        #A80D20,
+        #F52B3B 55%,
+        #A80D20
+    );
 
     color: #FFFFFF;
     font-weight: 700;
@@ -144,11 +146,14 @@ input:focus-visible {
 }
 
 .new-chat-btn:hover {
-    background: linear-gradient(110deg, #D20D29, #FF4654, #C5122B);
+    background: linear-gradient(
+        110deg,
+        #D20D29,
+        #FF4654,
+        #C5122B
+    );
 
-    box-shadow:
-        0 0 18px rgba(255, 48, 61, 0.32);
-
+    box-shadow: 0 0 18px rgba(255, 48, 61, 0.32);
     transform: translateY(-1px);
 }
 
@@ -196,7 +201,7 @@ input:focus-visible {
 }
 
 /* =========================================
-   MAIN CHAT BACKGROUND
+   MAIN CHAT — REACTOR BACKGROUND
 ========================================= */
 
 .chat-main {
@@ -206,18 +211,19 @@ input:focus-visible {
     height: 100vh;
     min-width: 0;
 
-    background:
-        radial-gradient(
-            ellipse at 0% 15%,
-            rgba(255, 35, 55, 0.075),
-            transparent 38%
+    background-color: #05080E;
+
+    background-image:
+        linear-gradient(
+            rgba(5, 8, 14, 0.76),
+            rgba(5, 8, 14, 0.84)
         ),
-        radial-gradient(
-            ellipse at 100% 85%,
-            rgba(22, 140, 255, 0.09),
-            transparent 42%
-        ),
-        linear-gradient(145deg, #060910, #080E18 55%, #05080E);
+        url("/static/images/adise-reactor-bg.png");
+
+    background-size: cover;
+    background-position: center center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
 }
 
 .chat-messages {
@@ -231,6 +237,8 @@ input:focus-visible {
     gap: 19px;
 
     scroll-behavior: smooth;
+
+    background: transparent;
 }
 
 /* =========================================
@@ -256,8 +264,11 @@ input:focus-visible {
 .message.user {
     align-self: flex-end;
 
-    background:
-        linear-gradient(135deg, #10213A, #142B49);
+    background: linear-gradient(
+        135deg,
+        rgba(16, 33, 58, 0.97),
+        rgba(20, 43, 73, 0.97)
+    );
 
     color: #F0F6FF;
     font-weight: 500;
@@ -282,7 +293,10 @@ input:focus-visible {
     color: var(--text-primary);
 
     background:
-        linear-gradient(#101722, #101722) padding-box,
+        linear-gradient(
+            rgba(12, 18, 29, 0.97),
+            rgba(12, 18, 29, 0.97)
+        ) padding-box,
         linear-gradient(
             135deg,
             #FF303D,
@@ -613,8 +627,12 @@ input:focus-visible {
 ========================================= */
 
 #sendBtn {
-    background:
-        linear-gradient(120deg, #A80D20, #F52B3B 55%, #176FC0);
+    background: linear-gradient(
+        120deg,
+        #A80D20,
+        #F52B3B 55%,
+        #176FC0
+    );
 
     color: #FFFFFF;
 
@@ -634,8 +652,12 @@ input:focus-visible {
 }
 
 #sendBtn:hover {
-    background:
-        linear-gradient(120deg, #E51B32, #FF4654 55%, #168CFF);
+    background: linear-gradient(
+        120deg,
+        #E51B32,
+        #FF4654 55%,
+        #168CFF
+    );
 
     box-shadow:
         0 0 17px rgba(255, 48, 61, 0.25),
@@ -705,6 +727,11 @@ input:focus-visible {
     .source-card {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .chat-main {
+        background-attachment: scroll;
+        background-position: center;
     }
 }
 
