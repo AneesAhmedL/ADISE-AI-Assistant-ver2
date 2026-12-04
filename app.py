@@ -6,6 +6,7 @@ import datetime
 import requests
 import certifi
 import hashlib
+import json
 
 from datetime import timezone, timedelta
 from html import escape
@@ -13,7 +14,8 @@ from urllib.parse import urlparse
 
 from flask import (
     Flask, render_template, request, jsonify,
-    session, redirect, url_for
+    session, redirect, url_for,
+    Response, stream_with_context
 )
 
 from werkzeug.security import (
@@ -61,7 +63,9 @@ TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 
 TAVILY_MAX_RESULTS = 5
 TAVILY_TIMEOUT = 8
-GROQ_TIMEOUT = 30
+
+# Increased read timeout for streamed responses.
+GROQ_TIMEOUT = 90
 
 MONGO_URI = os.getenv("MONGO_URI", "").strip()
 
@@ -88,6 +92,32 @@ def now_ist():
 
 def utc_now():
     return datetime.datetime.now(timezone.utc)
+
+
+# ============================================================
+# STREAMING EVENT HELPER
+# ============================================================
+
+def stream_event(event_type, **data):
+    """
+    Creates one newline-delimited JSON event.
+
+    Event types:
+    meta  - session ID and sources
+    delta - newly generated text
+    done  - response completed
+    error - generation failed
+    """
+
+    event = {
+        "type": event_type,
+        **data
+    }
+
+    return json.dumps(
+        event,
+        ensure_ascii=False
+    ) + "\n"
 
 
 # ============================================================
@@ -365,7 +395,6 @@ def is_simple_message(message):
 def has_current_information_intent(message):
     message = str(message or "").lower().strip()
 
-    # Simple conversational messages never require live search.
     if is_simple_message(message):
         return False
 
@@ -464,7 +493,6 @@ def is_short_follow_up(message):
     if any(phrase in message for phrase in follow_up_phrases):
         return True
 
-    # These words alone should not trigger another search.
     excluded = {
         "yes", "no", "ok", "okay", "thanks", "thank",
         "hi", "hello", "hey", "bye", "great", "cool",
@@ -494,11 +522,9 @@ def is_short_follow_up(message):
 def needs_live_search(user_input, conversation_history=None):
     message = str(user_input or "").strip()
 
-    # Never search for greetings or simple conversational replies.
     if is_simple_message(message):
         return False
 
-    # Explicit current-information questions trigger a search.
     if has_current_information_intent(message):
         return True
 
@@ -516,10 +542,6 @@ def needs_live_search(user_input, conversation_history=None):
         previous.get("user_message", "")
     )
 
-    previous_bot = str(
-        previous.get("bot_reply", "")
-    )
-
     previous_sources = previous.get("sources", [])
 
     previous_was_search = (
@@ -527,12 +549,7 @@ def needs_live_search(user_input, conversation_history=None):
         or bool(previous_sources)
     )
 
-    if previous_was_search:
-        return True
-
-    # Do not repeatedly search merely because an old assistant
-    # response mentioned a current topic.
-    return False
+    return previous_was_search
 
 
 def build_search_query(user_input, conversation_history=None):
@@ -777,24 +794,31 @@ Content: {result["content"]}
 
 
 # ============================================================
-# AI RESPONSE: GROQ ONLY
-# Returns: (reply, sources)
+# PREPARE GROQ STREAM REQUEST
 # ============================================================
 
-def generate_ai_response(
+def prepare_groq_request(
     user_input,
     system_instruction,
     conversation_history=None
 ):
+    """
+    Performs Tavily search when required and prepares
+    the Groq streaming request.
+
+    Returns:
+        payload, sources, error_message
+    """
+
     conversation_history = conversation_history or []
 
     if not GROQ_API_KEY:
         print("[GROQ ERROR] API key is missing.")
 
         return (
-            "ADISE AI is not configured correctly. "
-            "Please try again later.",
-            []
+            None,
+            [],
+            "ADISE AI is not configured correctly. Please try again later."
         )
 
     web_context = ""
@@ -910,101 +934,15 @@ You may provide general background if clearly labelled.
         "content": current_user_message
     })
 
-    api_url = "https://api.groq.com/openai/v1/chat/completions"
-
-    headers = {
-        "Authorization": f"Bearer {GROQ_API_KEY}",
-        "Content-Type": "application/json"
-    }
-
     payload = {
         "model": GROQ_MODEL,
         "messages": groq_messages,
         "max_tokens": 1200,
-        "temperature": 0.3
+        "temperature": 0.3,
+        "stream": True
     }
 
-    try:
-        print("[GROQ] Sending request directly to Groq.")
-
-        response = requests.post(
-            api_url,
-            headers=headers,
-            json=payload,
-            timeout=GROQ_TIMEOUT
-        )
-
-        if response.status_code != 200:
-            print(
-                f"[GROQ API ERROR {response.status_code}]: "
-                f"{response.text[:1000]}"
-            )
-
-            return (
-                "Sorry, ADISE could not generate a response "
-                "right now. Please try again later.",
-                []
-            )
-
-        result = response.json()
-        choices = result.get("choices", [])
-
-        if not choices:
-            print("[GROQ ERROR] No choices returned.")
-
-            return (
-                "Sorry, ADISE received an empty response. "
-                "Please try again.",
-                []
-            )
-
-        answer = (
-            choices[0]
-            .get("message", {})
-            .get("content", "")
-        )
-
-        if not answer or not answer.strip():
-            print("[GROQ ERROR] Empty response content.")
-
-            return (
-                "Sorry, ADISE received an empty response. "
-                "Please try again.",
-                []
-            )
-
-        print("[GROQ SUCCESS] Response generated successfully.")
-
-        # Sources are returned only when Tavily actually
-        # produced usable source results.
-        return answer.strip(), sources
-
-    except requests.exceptions.Timeout:
-        print("[GROQ ERROR] Request timed out.")
-
-        return (
-            "ADISE is taking longer than expected. "
-            "Please try again.",
-            []
-        )
-
-    except requests.exceptions.RequestException as e:
-        print(f"[GROQ CONNECTION ERROR]: {e}")
-
-        return (
-            "ADISE could not connect to its AI provider. "
-            "Please try again later.",
-            []
-        )
-
-    except Exception as e:
-        print(f"[GROQ UNEXPECTED ERROR]: {e}")
-
-        return (
-            "An unexpected error occurred while generating "
-            "your response.",
-            []
-        )
+    return payload, sources, None
 
 
 # ============================================================
@@ -1638,7 +1576,7 @@ def logout():
 
 
 # ============================================================
-# MAIN CHAT ROUTE
+# MAIN CHAT ROUTE - GROQ STREAMING
 # ============================================================
 
 @app.route("/chat", methods=["POST"])
@@ -1688,7 +1626,9 @@ def chat():
 
     current_ist_time = now_ist()
 
+    # --------------------------------------------------------
     # VERIFY OR CREATE CHAT THREAD
+    # --------------------------------------------------------
 
     try:
         if not session_id:
@@ -1725,11 +1665,11 @@ def chat():
             "sources": []
         }), 500
 
-    # BUILD SYSTEM INSTRUCTION
+    # --------------------------------------------------------
+    # RETRIEVE CONVERSATION HISTORY
+    # --------------------------------------------------------
 
     system_instruction = build_system_instruction()
-
-    # RETRIEVE CONVERSATION HISTORY
 
     conversation_history = get_conversation_history(
         db,
@@ -1742,46 +1682,238 @@ def chat():
         f"previous exchanges."
     )
 
-    # GENERATE AI RESPONSE AND SOURCES
+    # --------------------------------------------------------
+    # PREPARE GROQ REQUEST AND TAVILY SOURCES
+    # --------------------------------------------------------
 
-    reply, sources = generate_ai_response(
+    payload, sources, preparation_error = prepare_groq_request(
         user_input,
         system_instruction,
         conversation_history
     )
 
-    # SAVE CURRENT EXCHANGE INCLUDING SOURCES
+    if preparation_error:
+        return jsonify({
+            "reply": preparation_error,
+            "sources": [],
+            "session_id": session_id
+        }), 503
+
+    api_url = "https://api.groq.com/openai/v1/chat/completions"
+
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    # --------------------------------------------------------
+    # OPEN GROQ STREAM BEFORE RETURNING FLASK RESPONSE
+    # --------------------------------------------------------
 
     try:
-        db.chat_history.insert_one({
-            "session_id": session_id,
-            "user_id": user_id,
-            "user_message": user_input,
-            "bot_reply": reply,
-            "sources": sources,
-            "timestamp": current_ist_time
-        })
+        print("[GROQ] Starting streamed response.")
 
-        db.chat_threads.update_one(
-            {
-                "session_id": session_id,
-                "user_id": user_id
-            },
-            {
-                "$set": {
-                    "last_message_at": current_ist_time
-                }
-            }
+        groq_response = requests.post(
+            api_url,
+            headers=headers,
+            json=payload,
+            timeout=(10, GROQ_TIMEOUT),
+            stream=True
         )
 
-    except Exception as db_err:
-        print(f"[CHAT HISTORY SAVE ERROR]: {db_err}")
+        if groq_response.status_code != 200:
+            error_text = groq_response.text[:1000]
 
-    return jsonify({
-        "reply": reply,
-        "sources": sources,
-        "session_id": session_id
-    })
+            print(
+                f"[GROQ API ERROR {groq_response.status_code}]: "
+                f"{error_text}"
+            )
+
+            groq_response.close()
+
+            return jsonify({
+                "reply": "Sorry, ADISE could not generate a response right now. Please try again later.",
+                "sources": [],
+                "session_id": session_id
+            }), 502
+
+    except requests.exceptions.Timeout:
+        print("[GROQ ERROR] Request timed out before streaming.")
+
+        return jsonify({
+            "reply": "ADISE is taking longer than expected. Please try again.",
+            "sources": [],
+            "session_id": session_id
+        }), 504
+
+    except requests.exceptions.RequestException as e:
+        print(f"[GROQ CONNECTION ERROR]: {e}")
+
+        return jsonify({
+            "reply": "ADISE could not connect to its AI provider. Please try again later.",
+            "sources": [],
+            "session_id": session_id
+        }), 502
+
+    # --------------------------------------------------------
+    # STREAM GROQ CHUNKS TO FRONTEND
+    # --------------------------------------------------------
+
+    def generate_stream():
+        answer_parts = []
+        stream_completed = False
+        stream_error = None
+
+        try:
+            # First event gives the frontend session ID and sources.
+            yield stream_event(
+                "meta",
+                session_id=session_id,
+                sources=sources
+            )
+
+            for line in groq_response.iter_lines(
+                chunk_size=1,
+                decode_unicode=True
+            ):
+                if not line:
+                    continue
+
+                if isinstance(line, bytes):
+                    line = line.decode("utf-8", errors="ignore")
+
+                line = line.strip()
+
+                if not line.startswith("data:"):
+                    continue
+
+                data_text = line[5:].strip()
+
+                if data_text == "[DONE]":
+                    stream_completed = True
+                    break
+
+                try:
+                    chunk_data = json.loads(data_text)
+
+                except json.JSONDecodeError:
+                    continue
+
+                choices = chunk_data.get("choices", [])
+
+                if not choices:
+                    continue
+
+                delta = choices[0].get("delta", {})
+
+                content = delta.get("content")
+
+                if isinstance(content, str) and content:
+                    answer_parts.append(content)
+
+                    yield stream_event(
+                        "delta",
+                        content=content
+                    )
+
+            if not stream_completed:
+                # Some compatible providers may close the stream
+                # without sending the explicit [DONE] marker.
+                stream_completed = True
+
+            final_answer = "".join(answer_parts).strip()
+
+            if not final_answer:
+                stream_error = "The AI provider returned an empty response."
+
+                yield stream_event(
+                    "error",
+                    message=stream_error
+                )
+
+                return
+
+            # ------------------------------------------------
+            # SAVE COMPLETED EXCHANGE TO MONGODB
+            # ------------------------------------------------
+
+            try:
+                db.chat_history.insert_one({
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "user_message": user_input,
+                    "bot_reply": final_answer,
+                    "sources": sources,
+                    "timestamp": current_ist_time
+                })
+
+                db.chat_threads.update_one(
+                    {
+                        "session_id": session_id,
+                        "user_id": user_id
+                    },
+                    {
+                        "$set": {
+                            "last_message_at": now_ist()
+                        }
+                    }
+                )
+
+                print("[MONGO] Streamed chat exchange saved.")
+
+            except Exception as db_err:
+                print(f"[CHAT HISTORY SAVE ERROR]: {db_err}")
+
+            print("[GROQ SUCCESS] Stream completed.")
+
+            yield stream_event(
+                "done",
+                session_id=session_id
+            )
+
+        except requests.exceptions.Timeout:
+            stream_error = "The response timed out while streaming."
+            print("[GROQ STREAM ERROR] Timeout.")
+
+            yield stream_event(
+                "error",
+                message=stream_error
+            )
+
+        except requests.exceptions.RequestException as e:
+            stream_error = "Connection to the AI provider was interrupted."
+            print(f"[GROQ STREAM CONNECTION ERROR]: {e}")
+
+            yield stream_event(
+                "error",
+                message=stream_error
+            )
+
+        except GeneratorExit:
+            print("[GROQ STREAM] Client disconnected.")
+            raise
+
+        except Exception as e:
+            stream_error = "An unexpected error occurred while streaming."
+            print(f"[GROQ STREAM UNEXPECTED ERROR]: {e}")
+
+            yield stream_event(
+                "error",
+                message=stream_error
+            )
+
+        finally:
+            groq_response.close()
+
+    return Response(
+        stream_with_context(generate_stream()),
+        mimetype="application/x-ndjson",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive"
+        }
+    )
 
 
 # ============================================================
@@ -1893,5 +2025,6 @@ if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.getenv("PORT", 5000)),
-        debug=os.getenv("FLASK_DEBUG", "false").lower() == "true"
+        debug=os.getenv("FLASK_DEBUG", "false").lower() == "true",
+        threaded=True
     )

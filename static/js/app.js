@@ -41,7 +41,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --------------------------------------------------
     // SAFE MARKDOWN + KATEX
-    // Normal Markdown links remain clickable.
     // --------------------------------------------------
 
     function renderFormattedContent(element, text) {
@@ -64,7 +63,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
             element.innerHTML = html;
 
-            // Open normal Markdown links safely.
             element.querySelectorAll("a").forEach(link => {
                 const safeURL = getSafeSourceURL(
                     link.getAttribute("href")
@@ -80,7 +78,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 link.rel = "noopener noreferrer";
             });
 
-            // Render mathematical equations.
             if (window.renderMathInElement) {
                 window.renderMathInElement(element, {
                     delimiters: [
@@ -102,7 +99,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --------------------------------------------------
     // RENDER COLLAPSIBLE TAVILY SOURCES
-    // Sources are hidden until the user expands them.
     // --------------------------------------------------
 
     function renderSources(sources, parentElement = chatContainer) {
@@ -115,7 +111,6 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        // Validate all source URLs.
         const validSources = sources
             .map(source => {
 
@@ -141,11 +136,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     title: String(
                         source.title || website || "Source"
                     ),
-
                     url: safeURL,
-
                     website: String(website || ""),
-
                     published_date: String(
                         source.published_date || ""
                     )
@@ -153,31 +145,23 @@ document.addEventListener("DOMContentLoaded", () => {
             })
             .filter(Boolean);
 
-        // Never display an empty Sources section.
         if (validSources.length === 0) {
             return;
         }
 
-        // Main section.
         const section = document.createElement("section");
         section.className = "sources-section";
 
-        // Expand/collapse button.
         const toggle = document.createElement("button");
-
         toggle.type = "button";
         toggle.className = "sources-toggle";
         toggle.setAttribute("aria-expanded", "false");
 
-        // Button label.
         const label = document.createElement("span");
-
         label.className = "sources-toggle-label";
         label.textContent = `Sources (${validSources.length})`;
 
-        // Arrow indicator.
         const chevron = document.createElement("span");
-
         chevron.className = "sources-chevron";
         chevron.textContent = "⌄";
         chevron.setAttribute("aria-hidden", "true");
@@ -185,13 +169,10 @@ document.addEventListener("DOMContentLoaded", () => {
         toggle.appendChild(label);
         toggle.appendChild(chevron);
 
-        // Source list.
         const list = document.createElement("div");
-
         list.className = "sources-list";
         list.hidden = true;
 
-        // Create each source card.
         validSources.forEach(source => {
 
             const card = document.createElement("div");
@@ -201,32 +182,24 @@ document.addEventListener("DOMContentLoaded", () => {
             info.className = "source-info";
 
             const title = document.createElement("div");
-
             title.className = "source-title";
             title.textContent = source.title;
 
             const website = document.createElement("div");
-
             website.className = "source-website";
             website.textContent = source.website;
 
             info.appendChild(title);
             info.appendChild(website);
 
-            // Publication date, when available.
             if (source.published_date) {
-
                 const date = document.createElement("div");
-
                 date.className = "source-date";
                 date.textContent = source.published_date;
-
                 info.appendChild(date);
             }
 
-            // Open source button.
             const openButton = document.createElement("a");
-
             openButton.className = "source-open-button";
             openButton.textContent = "Open Source ↗";
             openButton.href = source.url;
@@ -239,7 +212,6 @@ document.addEventListener("DOMContentLoaded", () => {
             list.appendChild(card);
         });
 
-        // Expand/collapse functionality.
         toggle.addEventListener("click", () => {
 
             const isExpanded =
@@ -253,7 +225,6 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
             list.hidden = !shouldExpand;
-
         });
 
         section.appendChild(toggle);
@@ -313,7 +284,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!chatContainer) return;
 
         const userBubble = document.createElement("div");
-
         userBubble.className = "message user";
         userBubble.textContent = String(text ?? "");
 
@@ -322,11 +292,25 @@ document.addEventListener("DOMContentLoaded", () => {
         chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 
+
+    function createStreamingBotBubble() {
+        if (!chatContainer) return null;
+
+        const botBubble = document.createElement("div");
+        botBubble.className = "message bot";
+
+        chatContainer.appendChild(botBubble);
+
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        return botBubble;
+    }
+
+
     function renderBotBubble(text) {
         if (!chatContainer) return null;
 
         const botBubble = document.createElement("div");
-
         botBubble.className = "message bot";
 
         renderFormattedContent(botBubble, text);
@@ -338,11 +322,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return botBubble;
     }
 
+
     function renderErrorBubble(text) {
         if (!chatContainer) return;
 
         const errorBubble = document.createElement("div");
-
         errorBubble.className = "message bot error";
         errorBubble.textContent = String(text);
 
@@ -351,14 +335,15 @@ document.addEventListener("DOMContentLoaded", () => {
         chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 
+
     function renderWelcomeMessage() {
         if (!chatContainer) return;
 
         chatContainer.innerHTML = "";
 
         const welcome = document.createElement("div");
-
         welcome.className = "message bot";
+
         welcome.textContent =
             "Welcome to ADISE Chatbot! Ask ADISE anything you want to know.";
 
@@ -401,9 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const button = document.createElement("button");
 
                 button.type = "button";
-
                 button.className = "chat-item-btn thread-item";
-
                 button.dataset.sessionId = thread.session_id;
 
                 button.textContent =
@@ -439,7 +422,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!sessionId) return;
 
         isLoadingThread = true;
-
         currentSessionId = sessionId;
 
         localStorage.setItem(
@@ -490,11 +472,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     if (message.bot) {
 
-                        // Render bot message.
                         const botBubble = renderBotBubble(message.bot);
 
-                        // Restore expandable sources inside
-                        // the corresponding bot message.
                         if (botBubble) {
                             renderSources(
                                 message.sources,
@@ -520,6 +499,211 @@ document.addEventListener("DOMContentLoaded", () => {
         } finally {
             isLoadingThread = false;
         }
+    }
+
+
+    // --------------------------------------------------
+    // READ STREAMING NDJSON RESPONSE
+    // --------------------------------------------------
+
+    async function readStreamingResponse(response) {
+
+        if (!response.ok) {
+            let errorData = {};
+
+            try {
+                errorData = await response.json();
+            } catch {
+                // Response was not JSON.
+            }
+
+            throw new Error(
+                errorData.error ||
+                errorData.reply ||
+                "The server could not process your request."
+            );
+        }
+
+        if (!response.body) {
+            throw new Error(
+                "Streaming is not supported by this browser."
+            );
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+
+        let buffer = "";
+        let fullReply = "";
+        let sources = [];
+        let botBubble = null;
+        let receivedMeta = false;
+        let completed = false;
+        let streamError = null;
+
+        function processEvent(line) {
+
+            if (!line.trim()) return;
+
+            let event;
+
+            try {
+                event = JSON.parse(line);
+            } catch (error) {
+                console.error("Invalid streaming event:", line);
+                return;
+            }
+
+            switch (event.type) {
+
+                case "meta":
+
+                    receivedMeta = true;
+
+                    if (event.session_id) {
+                        currentSessionId = event.session_id;
+
+                        localStorage.setItem(
+                            "current_session_id",
+                            event.session_id
+                        );
+                    }
+
+                    sources = Array.isArray(event.sources)
+                        ? event.sources
+                        : [];
+
+                    break;
+
+
+                case "delta":
+
+                    if (typeof event.content === "string") {
+
+                        fullReply += event.content;
+
+                        // Create the bot bubble when the first
+                        // generated text arrives.
+                        if (!botBubble) {
+                            botBubble = createStreamingBotBubble();
+                        }
+
+                        // Update the bubble as text arrives.
+                        // Markdown is rendered progressively.
+                        if (botBubble) {
+                            renderFormattedContent(
+                                botBubble,
+                                fullReply
+                            );
+
+                            chatContainer.scrollTop =
+                                chatContainer.scrollHeight;
+                        }
+                    }
+
+                    break;
+
+
+                case "done":
+
+                    completed = true;
+
+                    if (event.session_id) {
+                        currentSessionId = event.session_id;
+
+                        localStorage.setItem(
+                            "current_session_id",
+                            event.session_id
+                        );
+                    }
+
+                    break;
+
+
+                case "error":
+
+                    streamError = event.message ||
+                        "An error occurred while generating the response.";
+
+                    break;
+            }
+        }
+
+
+        try {
+
+            while (true) {
+
+                const { value, done } = await reader.read();
+
+                if (done) break;
+
+                buffer += decoder.decode(value, {
+                    stream: true
+                });
+
+                const lines = buffer.split("\n");
+
+                // Keep the unfinished final line for the next chunk.
+                buffer = lines.pop() || "";
+
+                for (const line of lines) {
+                    processEvent(line);
+                }
+            }
+
+            // Flush the decoder.
+            buffer += decoder.decode();
+
+            if (buffer.trim()) {
+                processEvent(buffer);
+            }
+
+        } finally {
+            reader.releaseLock();
+        }
+
+
+        if (!receivedMeta) {
+            throw new Error(
+                "The server did not send valid streaming metadata."
+            );
+        }
+
+        if (fullReply.trim()) {
+
+            // Final Markdown rendering.
+            if (botBubble) {
+                renderFormattedContent(
+                    botBubble,
+                    fullReply
+                );
+
+                renderSources(sources, botBubble);
+            }
+
+        } else if (streamError) {
+
+            renderErrorBubble(streamError);
+
+        } else {
+
+            renderErrorBubble(
+                "No response received from ADISE."
+            );
+        }
+
+        if (streamError && fullReply.trim()) {
+            renderErrorBubble(streamError);
+        }
+
+        if (!completed && !streamError && !fullReply.trim()) {
+            throw new Error(
+                "The streaming connection ended unexpectedly."
+            );
+        }
+
+        return fullReply;
     }
 
 
@@ -558,7 +742,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 headers: {
                     "Content-Type": "application/json",
-                    "Accept": "application/json"
+                    "Accept": "application/x-ndjson, application/json"
                 },
 
                 body: JSON.stringify({
@@ -567,49 +751,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 })
             });
 
-            let data;
-
-            try {
-                data = await response.json();
-            } catch {
-                throw new Error("Invalid server response.");
-            }
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error ||
-                    data.reply ||
-                    "The server could not process your request."
-                );
-            }
-
-            if (data.session_id) {
-
-                currentSessionId = data.session_id;
-
-                localStorage.setItem(
-                    "current_session_id",
-                    data.session_id
-                );
-            }
-
-            const replyText =
-                data.reply || "No response received from ADISE.";
-
-            // Render bot message.
-            const botBubble = renderBotBubble(replyText);
-
-            // Show expandable sources only if real sources exist.
-            if (botBubble) {
-                renderSources(data.sources, botBubble);
-            }
+            await readStreamingResponse(response);
 
             await loadSidebarThreads();
 
         } catch (error) {
 
-            console.error("Chat request failed:", error);
+            console.error("Chat streaming error:", error);
 
             renderErrorBubble(
                 error.message ||
