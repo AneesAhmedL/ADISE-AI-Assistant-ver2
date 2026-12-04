@@ -19,9 +19,6 @@ from werkzeug.security import (
     generate_password_hash, check_password_hash
 )
 
-from google import genai
-from google.genai import types
-
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
 
@@ -39,11 +36,15 @@ app = Flask(__name__)
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
 
 if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY is missing. Set it in .env or Render.")
+    raise RuntimeError(
+        "SECRET_KEY is missing. Set it in .env or Render."
+    )
 
 app.secret_key = SECRET_KEY
 
-COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+COOKIE_SECURE = (
+    os.getenv("COOKIE_SECURE", "true").lower() == "true"
+)
 
 app.config.update(
     SESSION_COOKIE_SECURE=COOKIE_SECURE,
@@ -59,16 +60,6 @@ app.config.update(
 
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 
-GEMINI_API_KEY = (
-    os.getenv("GEMINI_API_KEY", "").strip()
-    or os.getenv("GOOGLE_API_KEY", "").strip()
-)
-
-GEMINI_API_KEY_2 = (
-    os.getenv("GEMINI_API_KEY_2", "").strip()
-    or os.getenv("GOOGLE_API_KEY_2", "").strip()
-)
-
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
@@ -78,10 +69,6 @@ TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 TAVILY_MAX_RESULTS = 5
 TAVILY_TIMEOUT = 8
 
-# Provider timeout settings.
-# Gemini SDK timeout is specified in milliseconds.
-GEMINI_PRIMARY_TIMEOUT = 35000
-GEMINI_SECONDARY_TIMEOUT = 25000
 GROQ_TIMEOUT = 30
 
 MONGO_URI = os.getenv("MONGO_URI", "").strip()
@@ -92,12 +79,9 @@ if MONGO_URI.startswith("MONGODB_URI="):
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
-GEMINI_MODEL = os.getenv(
-    "GEMINI_MODEL", "gemini-3.8-flash"
-).strip()
-
 GROQ_MODEL = os.getenv(
-    "GROQ_MODEL", "openai/gpt-oss-120b"
+    "GROQ_MODEL",
+    "openai/gpt-oss-120b"
 ).strip()
 
 CHAT_HISTORY_LIMIT = 12
@@ -582,7 +566,7 @@ Content: {content}
 
 
 # ============================================================
-# AI RESPONSE: GEMINI PRIMARY + GROQ BACKUP
+# AI RESPONSE: GROQ ONLY
 # ============================================================
 
 def generate_ai_response(
@@ -593,7 +577,19 @@ def generate_ai_response(
     conversation_history = conversation_history or []
 
     # --------------------------------------------------------
-    # 1. TAVILY SEARCH
+    # 1. CHECK GROQ CONFIGURATION
+    # --------------------------------------------------------
+
+    if not GROQ_API_KEY:
+        print("[GROQ ERROR] API key is missing.")
+
+        return (
+            "ADISE AI is not configured correctly. "
+            "Please try again later."
+        )
+
+    # --------------------------------------------------------
+    # 2. TAVILY SEARCH WHEN REQUIRED
     # --------------------------------------------------------
 
     web_context = ""
@@ -611,14 +607,16 @@ def generate_ai_response(
             conversation_history
         )
     else:
-        print("[TAVILY] Search not required for this message.")
+        print("[TAVILY] Search not required.")
 
     # --------------------------------------------------------
-    # 2. PREPARE USER MESSAGE
+    # 3. PREPARE SYSTEM INSTRUCTIONS
     # --------------------------------------------------------
+
+    grounded_instruction = system_instruction
 
     if web_context:
-        grounded_instruction = system_instruction + """
+        grounded_instruction += """
 
 LIVE WEB SEARCH INSTRUCTIONS:
 
@@ -648,7 +646,7 @@ Answer using the relevant search results.
 """
 
     elif search_required:
-        grounded_instruction = system_instruction + """
+        grounded_instruction += """
 
 LIVE SEARCH WAS REQUESTED BUT UNAVAILABLE.
 
@@ -662,198 +660,134 @@ Explain that current information could not be verified.
         current_user_message = user_input
 
     else:
-        grounded_instruction = system_instruction
         current_user_message = user_input
 
     # --------------------------------------------------------
-    # 3. GEMINI CONVERSATION HISTORY
+    # 4. BUILD GROQ CONVERSATION HISTORY
     # --------------------------------------------------------
 
-    gemini_contents = []
+    groq_messages = [
+        {
+            "role": "system",
+            "content": grounded_instruction
+        }
+    ]
 
     for item in conversation_history:
         previous_user = item.get("user_message", "")
         previous_bot = item.get("bot_reply", "")
 
         if previous_user:
-            gemini_contents.append({
+            groq_messages.append({
                 "role": "user",
-                "parts": [{
-                    "text": str(previous_user)[:HISTORY_MESSAGE_LIMIT]
-                }]
+                "content": str(previous_user)[:HISTORY_MESSAGE_LIMIT]
             })
 
         if previous_bot:
-            gemini_contents.append({
-                "role": "model",
-                "parts": [{
-                    "text": str(previous_bot)[:HISTORY_MESSAGE_LIMIT]
-                }]
+            groq_messages.append({
+                "role": "assistant",
+                "content": str(previous_bot)[:HISTORY_MESSAGE_LIMIT]
             })
 
-    gemini_contents.append({
+    groq_messages.append({
         "role": "user",
-        "parts": [{
-            "text": current_user_message
-        }]
+        "content": current_user_message
     })
 
     # --------------------------------------------------------
-    # 4. GEMINI PRIMARY AND SECONDARY
+    # 5. SEND DIRECTLY TO GROQ
     # --------------------------------------------------------
 
-    gemini_keys = [
-        (
-            "Primary Gemini Key",
-            GEMINI_API_KEY,
-            GEMINI_PRIMARY_TIMEOUT
-        ),
-        (
-            "Secondary Gemini Key",
-            GEMINI_API_KEY_2,
-            GEMINI_SECONDARY_TIMEOUT
-        )
-    ]
-
-    for key_name, api_key, timeout_ms in gemini_keys:
-        if not api_key:
-            print(f"[{key_name}] API key missing. Skipping.")
-            continue
-
-        try:
-            gemini_client = genai.Client(
-                api_key=api_key,
-                http_options=types.HttpOptions(
-                    timeout=timeout_ms
-                )
-            )
-
-            response = gemini_client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=gemini_contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=grounded_instruction,
-                    temperature=0.3
-                )
-            )
-
-            answer = response.text if response else None
-
-            if answer and answer.strip():
-                print(
-                    f"[SUCCESS] Gemini response using {key_name}."
-                )
-                return answer.strip()
-
-            print(f"[{key_name}] Empty Gemini response.")
-
-        except Exception as e:
-            print(
-                f"[{key_name} ERROR - {GEMINI_MODEL}]: {e}"
-            )
-
-    # --------------------------------------------------------
-    # 5. GROQ BACKUP WITH SAME TAVILY RESULTS
-    # --------------------------------------------------------
-
-    if not GROQ_API_KEY:
-        print("[GROQ ERROR] API key is missing.")
-
-    else:
-        print(
-            "[FALLBACK] Switching to Groq with conversation "
-            "history and shared Tavily context."
-        )
-
-        api_url = (
-            "https://api.groq.com/openai/v1/chat/completions"
-        )
-
-        headers = {
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
-        }
-
-        groq_messages = [{
-            "role": "system",
-            "content": grounded_instruction
-        }]
-
-        for item in conversation_history:
-            previous_user = item.get("user_message", "")
-            previous_bot = item.get("bot_reply", "")
-
-            if previous_user:
-                groq_messages.append({
-                    "role": "user",
-                    "content": str(previous_user)[:HISTORY_MESSAGE_LIMIT]
-                })
-
-            if previous_bot:
-                groq_messages.append({
-                    "role": "assistant",
-                    "content": str(previous_bot)[:HISTORY_MESSAGE_LIMIT]
-                })
-
-        groq_messages.append({
-            "role": "user",
-            "content": current_user_message
-        })
-
-        payload = {
-            "model": GROQ_MODEL,
-            "messages": groq_messages,
-            "max_tokens": 1200,
-            "temperature": 0.3
-        }
-
-        try:
-            response = requests.post(
-                api_url,
-                headers=headers,
-                json=payload,
-                timeout=GROQ_TIMEOUT
-            )
-
-            if response.status_code == 200:
-                result = response.json()
-                choices = result.get("choices", [])
-
-                if choices:
-                    answer = (
-                        choices[0]
-                        .get("message", {})
-                        .get("content", "")
-                    )
-
-                    if answer and answer.strip():
-                        print(
-                            "[SUCCESS] Groq response with "
-                            "shared Tavily context."
-                        )
-                        return answer.strip()
-
-                print("[GROQ ERROR] No usable answer.")
-
-            else:
-                print(
-                    f"[GROQ API ERROR {response.status_code}]: "
-                    f"{response.text[:1000]}"
-                )
-
-        except requests.exceptions.Timeout:
-            print("[GROQ ERROR] Request timed out.")
-
-        except requests.exceptions.RequestException as e:
-            print(f"[GROQ CONNECTION ERROR]: {e}")
-
-        except Exception as e:
-            print(f"[GROQ UNEXPECTED ERROR]: {e}")
-
-    return (
-        "Sorry, ADISE's AI providers are temporarily unavailable. "
-        "Please try again later."
+    api_url = (
+        "https://api.groq.com/openai/v1/chat/completions"
     )
+
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": groq_messages,
+        "max_tokens": 1200,
+        "temperature": 0.3
+    }
+
+    try:
+        print("[GROQ] Sending request directly to Groq.")
+
+        response = requests.post(
+            api_url,
+            headers=headers,
+            json=payload,
+            timeout=GROQ_TIMEOUT
+        )
+
+        if response.status_code != 200:
+            print(
+                f"[GROQ API ERROR {response.status_code}]: "
+                f"{response.text[:1000]}"
+            )
+
+            return (
+                "Sorry, ADISE could not generate a response "
+                "right now. Please try again later."
+            )
+
+        result = response.json()
+
+        choices = result.get("choices", [])
+
+        if not choices:
+            print("[GROQ ERROR] No choices returned.")
+
+            return (
+                "Sorry, ADISE received an empty response. "
+                "Please try again."
+            )
+
+        answer = (
+            choices[0]
+            .get("message", {})
+            .get("content", "")
+        )
+
+        if not answer or not answer.strip():
+            print("[GROQ ERROR] Empty response content.")
+
+            return (
+                "Sorry, ADISE received an empty response. "
+                "Please try again."
+            )
+
+        print("[GROQ SUCCESS] Response generated successfully.")
+
+        return answer.strip()
+
+    except requests.exceptions.Timeout:
+        print("[GROQ ERROR] Request timed out.")
+
+        return (
+            "ADISE is taking longer than expected. "
+            "Please try again."
+        )
+
+    except requests.exceptions.RequestException as e:
+        print(f"[GROQ CONNECTION ERROR]: {e}")
+
+        return (
+            "ADISE could not connect to its AI provider. "
+            "Please try again later."
+        )
+
+    except Exception as e:
+        print(f"[GROQ UNEXPECTED ERROR]: {e}")
+
+        return (
+            "An unexpected error occurred while generating "
+            "your response."
+        )
 
 
 # ============================================================
