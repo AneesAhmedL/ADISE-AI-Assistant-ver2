@@ -32,10 +32,57 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             return url.href;
-
         } catch {
             return null;
         }
+    }
+
+
+    // --------------------------------------------------
+    // DATE FORMATTING
+    // --------------------------------------------------
+
+    function formatPublishedDate(value) {
+        if (!value) return "";
+
+        const rawDate = String(value).trim();
+
+        if (!rawDate) return "";
+
+        // Handle common date-only format: YYYY-MM-DD
+        const dateOnlyMatch = rawDate.match(
+            /^(\d{4})-(\d{2})-(\d{2})$/
+        );
+
+        let date;
+
+        if (dateOnlyMatch) {
+            const year = Number(dateOnlyMatch[1]);
+            const month = Number(dateOnlyMatch[2]) - 1;
+            const day = Number(dateOnlyMatch[3]);
+
+            date = new Date(year, month, day);
+
+            if (
+                date.getFullYear() !== year ||
+                date.getMonth() !== month ||
+                date.getDate() !== day
+            ) {
+                return rawDate;
+            }
+        } else {
+            date = new Date(rawDate);
+        }
+
+        if (Number.isNaN(date.getTime())) {
+            return rawDate;
+        }
+
+        return new Intl.DateTimeFormat("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric"
+        }).format(date);
     }
 
 
@@ -138,16 +185,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     ),
                     url: safeURL,
                     website: String(website || ""),
-                    published_date: String(
-                        source.published_date || ""
+                    published_date: formatPublishedDate(
+                        source.published_date
                     )
                 };
             })
             .filter(Boolean);
 
-        if (validSources.length === 0) {
-            return;
-        }
+        if (validSources.length === 0) return;
 
         const section = document.createElement("section");
         section.className = "sources-section";
@@ -375,9 +420,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             threadsContainer.innerHTML = "";
 
-            if (!Array.isArray(data.threads)) {
-                return;
-            }
+            if (!Array.isArray(data.threads)) return;
 
             data.threads.forEach(thread => {
 
@@ -424,10 +467,7 @@ document.addEventListener("DOMContentLoaded", () => {
         isLoadingThread = true;
         currentSessionId = sessionId;
 
-        localStorage.setItem(
-            "current_session_id",
-            sessionId
-        );
+        localStorage.setItem("current_session_id", sessionId);
 
         chatContainer.innerHTML = "";
 
@@ -475,10 +515,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         const botBubble = renderBotBubble(message.bot);
 
                         if (botBubble) {
-                            renderSources(
-                                message.sources,
-                                botBubble
-                            );
+                            renderSources(message.sources, botBubble);
                         }
                     }
                 });
@@ -531,7 +568,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const reader = response.body.getReader();
-        const decoder = new TextDecoder("utf-8");
+
+        // UTF-8 decoder: preserve characters split between chunks.
+        const decoder = new TextDecoder("utf-8", {
+            fatal: false
+        });
 
         let buffer = "";
         let fullReply = "";
@@ -582,14 +623,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
                         fullReply += event.content;
 
-                        // Create the bot bubble when the first
-                        // generated text arrives.
                         if (!botBubble) {
                             botBubble = createStreamingBotBubble();
                         }
 
-                        // Update the bubble as text arrives.
-                        // Markdown is rendered progressively.
                         if (botBubble) {
                             renderFormattedContent(
                                 botBubble,
@@ -636,7 +673,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const { value, done } = await reader.read();
 
-                if (done) break;
+                if (done) {
+                    break;
+                }
 
                 buffer += decoder.decode(value, {
                     stream: true
@@ -644,7 +683,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const lines = buffer.split("\n");
 
-                // Keep the unfinished final line for the next chunk.
+                // Keep incomplete NDJSON line for the next chunk.
                 buffer = lines.pop() || "";
 
                 for (const line of lines) {
@@ -652,7 +691,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
 
-            // Flush the decoder.
+            // Flush any remaining UTF-8 bytes.
             buffer += decoder.decode();
 
             if (buffer.trim()) {
@@ -672,12 +711,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (fullReply.trim()) {
 
-            // Final Markdown rendering.
             if (botBubble) {
-                renderFormattedContent(
-                    botBubble,
-                    fullReply
-                );
+                renderFormattedContent(botBubble, fullReply);
 
                 renderSources(sources, botBubble);
             }

@@ -138,11 +138,14 @@ body {
 
 .message.user {
     align-self: flex-end;
-    background-color: #00f2fe;
-    color: #0b0f19;
+    background-color: #171E29;
+    color: #f3f4f6;
     font-weight: 600;
+    border:1px solid #3978C8;
     border-bottom-right-radius: 3px;
-    box-shadow: 0 0 10px rgba(0, 242, 254, 0.2);
+    box-shadow: 
+    0 4px 14px rgba(0, 0, 0, 0.25),
+    0 0 10px rgba(57, 120, 200, 0.12);
 }
 
 /* AI RESPONSE */
@@ -152,15 +155,14 @@ body {
     isolation: isolate;
     align-self: flex-start;
 
-    color: #ffffff;
+    color: #f3f4f6;
     background:
-        linear-gradient(#161b22, #161b22) padding-box,
+        linear-gradient(#191D22, #191D22) padding-box,
         linear-gradient(
             120deg,
-            #00f2fe,
-            #388bfd,
-            #4facfe,
-            #00f2fe
+            #20A58A,
+            #168CBA,
+            #20A58A,
         ) border-box;
 
     border: 1px solid transparent;
@@ -168,7 +170,7 @@ body {
 
     box-shadow:
         0 5px 20px rgba(0, 0, 0, 0.25),
-        0 0 12px rgba(0, 242, 254, 0.08);
+        0 0 12px rgba(32,165, 138, 0.10);
 
     background-size: 100% 100%, 300% 300%;
 
@@ -280,7 +282,7 @@ body {
 
 .message.bot th {
     font-weight: 700;
-    color: #00e5ff;
+    color: #20A58A;
 }
 
 /* ERROR MESSAGE */
