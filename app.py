@@ -64,7 +64,6 @@ TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 TAVILY_MAX_RESULTS = 5
 TAVILY_TIMEOUT = 8
 
-# Increased read timeout for streamed responses.
 GROQ_TIMEOUT = 90
 
 MONGO_URI = os.getenv("MONGO_URI", "").strip()
@@ -99,16 +98,6 @@ def utc_now():
 # ============================================================
 
 def stream_event(event_type, **data):
-    """
-    Creates one newline-delimited JSON event.
-
-    Event types:
-    meta  - session ID and sources
-    delta - newly generated text
-    done  - response completed
-    error - generation failed
-    """
-
     event = {
         "type": event_type,
         **data
@@ -802,14 +791,6 @@ def prepare_groq_request(
     system_instruction,
     conversation_history=None
 ):
-    """
-    Performs Tavily search when required and prepares
-    the Groq streaming request.
-
-    Returns:
-        payload, sources, error_message
-    """
-
     conversation_history = conversation_history or []
 
     if not GROQ_API_KEY:
@@ -1761,26 +1742,31 @@ def chat():
 
     def generate_stream():
         answer_parts = []
-        stream_completed = False
-        stream_error = None
 
         try:
-            # First event gives the frontend session ID and sources.
             yield stream_event(
                 "meta",
                 session_id=session_id,
                 sources=sources
             )
 
+            # IMPORTANT UTF-8 FIX:
+            # Read raw bytes instead of Requests' automatic
+            # text decoding. Decode every complete SSE line
+            # explicitly as UTF-8.
+
             for line in groq_response.iter_lines(
                 chunk_size=1,
-                decode_unicode=True
+                decode_unicode=False
             ):
                 if not line:
                     continue
 
                 if isinstance(line, bytes):
-                    line = line.decode("utf-8", errors="ignore")
+                    line = line.decode(
+                        "utf-8",
+                        errors="replace"
+                    )
 
                 line = line.strip()
 
@@ -1790,13 +1776,15 @@ def chat():
                 data_text = line[5:].strip()
 
                 if data_text == "[DONE]":
-                    stream_completed = True
                     break
 
                 try:
                     chunk_data = json.loads(data_text)
 
-                except json.JSONDecodeError:
+                except json.JSONDecodeError as json_error:
+                    print(
+                        f"[GROQ STREAM JSON ERROR]: {json_error}"
+                    )
                     continue
 
                 choices = chunk_data.get("choices", [])
@@ -1816,21 +1804,13 @@ def chat():
                         content=content
                     )
 
-            if not stream_completed:
-                # Some compatible providers may close the stream
-                # without sending the explicit [DONE] marker.
-                stream_completed = True
-
             final_answer = "".join(answer_parts).strip()
 
             if not final_answer:
-                stream_error = "The AI provider returned an empty response."
-
                 yield stream_event(
                     "error",
-                    message=stream_error
+                    message="The AI provider returned an empty response."
                 )
-
                 return
 
             # ------------------------------------------------
@@ -1872,21 +1852,19 @@ def chat():
             )
 
         except requests.exceptions.Timeout:
-            stream_error = "The response timed out while streaming."
             print("[GROQ STREAM ERROR] Timeout.")
 
             yield stream_event(
                 "error",
-                message=stream_error
+                message="The response timed out while streaming."
             )
 
         except requests.exceptions.RequestException as e:
-            stream_error = "Connection to the AI provider was interrupted."
             print(f"[GROQ STREAM CONNECTION ERROR]: {e}")
 
             yield stream_event(
                 "error",
-                message=stream_error
+                message="Connection to the AI provider was interrupted."
             )
 
         except GeneratorExit:
@@ -1894,20 +1872,22 @@ def chat():
             raise
 
         except Exception as e:
-            stream_error = "An unexpected error occurred while streaming."
             print(f"[GROQ STREAM UNEXPECTED ERROR]: {e}")
 
             yield stream_event(
                 "error",
-                message=stream_error
+                message="An unexpected error occurred while streaming."
             )
 
         finally:
             groq_response.close()
 
+    # IMPORTANT:
+    # Explicitly declare UTF-8 for the outgoing NDJSON stream.
+
     return Response(
         stream_with_context(generate_stream()),
-        mimetype="application/x-ndjson",
+        content_type="application/x-ndjson; charset=utf-8",
         headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "X-Accel-Buffering": "no",
