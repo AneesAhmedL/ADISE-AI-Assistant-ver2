@@ -13,45 +13,82 @@ document.addEventListener("DOMContentLoaded", () => {
     let isLoadingThread = false;
 
     // --------------------------------------------------
-    // SAFE MARKDOWN + KATEX RENDERING
+    // SAFE MARKDOWN + PLAIN-TEXT LINKS + KATEX
     // --------------------------------------------------
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
+    }
+
+    function createPlainTextLinkRenderer() {
+        const renderer = new window.marked.Renderer();
+
+        // Supports both modern and older Marked renderer signatures.
+        renderer.link = function (token, title, text) {
+            let href;
+            let label;
+
+            if (typeof token === "object" && token !== null) {
+                href = token.href || "";
+                label = token.text || token.href || "";
+            } else {
+                href = token || "";
+                label = text || href;
+            }
+
+            // Display links as text instead of clickable anchors.
+            return `${escapeHTML(label)} (${escapeHTML(href)})`;
+        };
+
+        return renderer;
+    }
 
     function renderFormattedContent(element, text) {
         const rawText = String(text ?? "");
 
-        let html;
-
-        if (window.marked) {
-            html = window.marked.parse(rawText);
-        } else {
+        if (!window.marked || !window.DOMPurify) {
             element.textContent = rawText;
             return;
         }
 
-        // Sanitize HTML before inserting it into the page.
-        if (window.DOMPurify) {
+        try {
+            const renderer = createPlainTextLinkRenderer();
+
+            let html = window.marked.parse(rawText, {
+                renderer: renderer,
+                gfm: true,
+                breaks: false
+            });
+
+            // Sanitize HTML before inserting it into the page.
             html = window.DOMPurify.sanitize(html, {
                 USE_PROFILES: { html: true }
             });
-        } else {
-            // Fail safely if DOMPurify did not load.
+
+            element.innerHTML = html;
+
+            // Render mathematical equations.
+            if (window.renderMathInElement) {
+                window.renderMathInElement(element, {
+                    delimiters: [
+                        { left: "$$", right: "$$", display: true },
+                        { left: "$", right: "$", display: false },
+                        { left: "\\(", right: "\\)", display: false },
+                        { left: "\\[", right: "\\]", display: true }
+                    ],
+                    throwOnError: false
+                });
+            }
+
+        } catch (error) {
+            console.error("Message rendering error:", error);
             element.textContent = rawText;
-            return;
-        }
-
-        element.innerHTML = html;
-
-        // Render mathematical equations.
-        if (window.renderMathInElement) {
-            window.renderMathInElement(element, {
-                delimiters: [
-                    { left: "$$", right: "$$", display: true },
-                    { left: "$", right: "$", display: false },
-                    { left: "\\(", right: "\\)", display: false },
-                    { left: "\\[", right: "\\]", display: true }
-                ],
-                throwOnError: false
-            });
         }
     }
 
@@ -265,7 +302,6 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
 
                 data.messages.forEach(message => {
-
                     if (message.user) {
                         renderUserBubble(message.user);
                     }
@@ -273,9 +309,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (message.bot) {
                         renderBotBubble(message.bot);
                     }
-
                 });
-
             }
 
             await loadSidebarThreads();
@@ -365,7 +399,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 data.reply || "No response received from ADISE.";
 
             // Render the complete response once.
-            // This prevents incomplete Markdown flickering.
             renderBotBubble(replyText);
 
             await loadSidebarThreads();
@@ -400,7 +433,6 @@ document.addEventListener("DOMContentLoaded", () => {
             renderWelcomeMessage();
 
             loadSidebarThreads();
-
         });
     }
 
@@ -429,7 +461,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 event.preventDefault();
                 sendMessage();
             }
-
         });
     }
 
@@ -439,13 +470,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function initializeApp() {
-
         await loadSidebarThreads();
 
         if (currentSessionId) {
             await loadThreadMessages(currentSessionId);
         }
-
     }
 
     initializeApp();
