@@ -6,90 +6,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const newChatBtn = document.getElementById("newChatBtn");
     const threadsContainer = document.getElementById("threadsList");
 
-    if (
-        !inputField ||
-        !sendBtn ||
-        !chatContainer ||
-        !newChatBtn ||
-        !threadsContainer
-    ) {
-        console.error("[ADISE] Required chat elements are missing.");
-        return;
-    }
-
     let currentSessionId =
         localStorage.getItem("current_session_id") || null;
 
-    let isSending = false;
+    let isProcessing = false;
+    let isLoadingThread = false;
 
-    // ========================================================
-    // FORMATTED AI CONTENT
-    // ========================================================
-
-    function renderFormattedContent(element, text) {
-        const content = String(text || "");
-
-        if (
-            typeof marked !== "undefined" &&
-            typeof DOMPurify !== "undefined"
-        ) {
-            try {
-                const html = marked.parse(content);
-
-                element.innerHTML = DOMPurify.sanitize(html);
-
-                if (typeof renderMathInElement === "function") {
-                    renderMathInElement(element, {
-                        delimiters: [
-                            { left: "$$", right: "$$", display: true },
-                            { left: "$", right: "$", display: false },
-                            { left: "\\[", right: "\\]", display: true },
-                            { left: "\\(", right: "\\)", display: false }
-                        ],
-                        throwOnError: false
-                    });
-                }
-
-                return;
-
-            } catch (error) {
-                console.error("[ADISE] Formatting error:", error);
-            }
-        }
-
-        element.textContent = content;
-    }
-
-    // ========================================================
-    // SCROLL TO BOTTOM
-    // ========================================================
-
-    function scrollToBottom() {
-        chatContainer.scrollTop = chatContainer.scrollHeight;
-    }
-
-    // ========================================================
-    // CREATE USER MESSAGE
-    // ========================================================
-
-    function renderUserBubble(text) {
-        const messageWrapper = document.createElement("div");
-        messageWrapper.className = "message user-message";
-
-        const messageContent = document.createElement("div");
-        messageContent.className = "message-content";
-
-        messageContent.textContent = String(text || "");
-
-        messageWrapper.appendChild(messageContent);
-        chatContainer.appendChild(messageWrapper);
-
-        scrollToBottom();
-    }
-
-    // ========================================================
-    // SOURCE URL VALIDATION
-    // ========================================================
+    // --------------------------------------------------
+    // SAFE URL VALIDATION
+    // --------------------------------------------------
 
     function getSafeSourceURL(value) {
         try {
@@ -108,40 +33,106 @@ document.addEventListener("DOMContentLoaded", () => {
 
             return url.href;
 
-        } catch (error) {
+        } catch {
             return null;
         }
     }
 
-    // ========================================================
-    // RENDER SOURCES
-    // ========================================================
 
-    function renderSources(parentElement, sources) {
-        if (!Array.isArray(sources) || sources.length === 0) {
+    // --------------------------------------------------
+    // SAFE MARKDOWN + KATEX
+    // Normal Markdown links remain clickable.
+    // --------------------------------------------------
+
+    function renderFormattedContent(element, text) {
+        const rawText = String(text ?? "");
+
+        if (!window.marked || !window.DOMPurify) {
+            element.textContent = rawText;
+            return;
+        }
+
+        try {
+            let html = window.marked.parse(rawText, {
+                gfm: true,
+                breaks: false
+            });
+
+            // Sanitize generated HTML.
+            html = window.DOMPurify.sanitize(html, {
+                USE_PROFILES: { html: true }
+            });
+
+            element.innerHTML = html;
+
+            // Open normal Markdown links safely in a new tab.
+            element.querySelectorAll("a").forEach(link => {
+                const safeURL = getSafeSourceURL(
+                    link.getAttribute("href")
+                );
+
+                if (!safeURL) {
+                    link.removeAttribute("href");
+                    return;
+                }
+
+                link.href = safeURL;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+            });
+
+            // Render mathematical equations.
+            if (window.renderMathInElement) {
+                window.renderMathInElement(element, {
+                    delimiters: [
+                        { left: "$$", right: "$$", display: true },
+                        { left: "$", right: "$", display: false },
+                        { left: "\\(", right: "\\)", display: false },
+                        { left: "\\[", right: "\\]", display: true }
+                    ],
+                    throwOnError: false
+                });
+            }
+
+        } catch (error) {
+            console.error("Message rendering error:", error);
+            element.textContent = rawText;
+        }
+    }
+
+
+    // --------------------------------------------------
+    // RENDER TAVILY SOURCES
+    // Only shown when backend supplies valid sources.
+    // --------------------------------------------------
+
+    function renderSources(sources) {
+        if (!chatContainer || !Array.isArray(sources)) {
             return;
         }
 
         const validSources = sources
             .map(source => {
-                if (!source || typeof source !== "object") {
-                    return null;
-                }
-
                 const safeURL = getSafeSourceURL(source.url);
 
-                if (!safeURL) {
-                    return null;
+                if (!safeURL) return null;
+
+                let website = source.website;
+
+                if (!website) {
+                    try {
+                        website = new URL(safeURL).hostname;
+                    } catch {
+                        website = "";
+                    }
                 }
 
                 return {
                     title: String(
-                        source.title || "Untitled source"
-                    ),
-                    website: String(
-                        source.website || new URL(safeURL).hostname
+                        source.title || website || "Source"
                     ),
                     url: safeURL,
+                    website: String(website || ""),
                     published_date: String(
                         source.published_date || ""
                     )
@@ -153,479 +144,454 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        const sourcesSection = document.createElement("section");
-        sourcesSection.className = "sources-section";
+        const section = document.createElement("div");
+        section.className = "sources-section";
 
-        const heading = document.createElement("h4");
+        const heading = document.createElement("div");
         heading.className = "sources-heading";
         heading.textContent = "Sources";
 
-        sourcesSection.appendChild(heading);
+        section.appendChild(heading);
 
         validSources.forEach(source => {
-            const sourceCard = document.createElement("div");
-            sourceCard.className = "source-card";
+            const card = document.createElement("div");
+            card.className = "source-card";
 
-            const sourceInfo = document.createElement("div");
-            sourceInfo.className = "source-info";
+            const info = document.createElement("div");
+            info.className = "source-info";
 
-            const sourceTitle = document.createElement("div");
-            sourceTitle.className = "source-title";
-            sourceTitle.textContent = source.title;
+            const title = document.createElement("div");
+            title.className = "source-title";
+            title.textContent = source.title;
 
-            const sourceWebsite = document.createElement("div");
-            sourceWebsite.className = "source-website";
-            sourceWebsite.textContent = source.website;
+            const website = document.createElement("div");
+            website.className = "source-website";
+            website.textContent = source.website;
 
-            sourceInfo.appendChild(sourceTitle);
-            sourceInfo.appendChild(sourceWebsite);
+            info.appendChild(title);
+            info.appendChild(website);
 
             if (source.published_date) {
-                const publishedDate = document.createElement("div");
-
-                publishedDate.className = "source-date";
-                publishedDate.textContent =
-                    "Published: " + source.published_date;
-
-                sourceInfo.appendChild(publishedDate);
+                const date = document.createElement("div");
+                date.className = "source-date";
+                date.textContent = source.published_date;
+                info.appendChild(date);
             }
 
-            const sourceButton = document.createElement("a");
+            const openButton = document.createElement("a");
 
-            sourceButton.className = "source-open-button";
-            sourceButton.textContent = "Open Source";
-            sourceButton.href = source.url;
-            sourceButton.target = "_blank";
-            sourceButton.rel = "noopener noreferrer";
+            openButton.className = "source-open-button";
+            openButton.textContent = "Open Source";
+            openButton.href = source.url;
+            openButton.target = "_blank";
+            openButton.rel = "noopener noreferrer";
 
-            sourceCard.appendChild(sourceInfo);
-            sourceCard.appendChild(sourceButton);
+            card.appendChild(info);
+            card.appendChild(openButton);
 
-            sourcesSection.appendChild(sourceCard);
+            section.appendChild(card);
         });
 
-        if (sourcesSection.children.length > 1) {
-            parentElement.appendChild(sourcesSection);
+        chatContainer.appendChild(section);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+
+    // --------------------------------------------------
+    // UI CONTROL
+    // --------------------------------------------------
+
+    function lockUI() {
+        isProcessing = true;
+
+        if (sendBtn) {
+            sendBtn.disabled = true;
+            sendBtn.innerText = "Thinking...";
+        }
+
+        if (inputField) {
+            inputField.disabled = true;
+        }
+
+        if (newChatBtn) {
+            newChatBtn.disabled = true;
         }
     }
 
-    // ========================================================
-    // CREATE AI MESSAGE
-    // ========================================================
+    function unlockUI() {
+        isProcessing = false;
 
-    function renderBotBubble(text, sources = []) {
-        const messageWrapper = document.createElement("div");
-        messageWrapper.className = "message bot-message";
+        if (sendBtn) {
+            sendBtn.disabled = false;
+            sendBtn.innerText = "Send";
+        }
 
-        const messageContent = document.createElement("div");
-        messageContent.className = "message-content";
+        if (inputField) {
+            inputField.disabled = false;
+            inputField.focus();
+        }
 
-        renderFormattedContent(messageContent, text);
-
-        messageWrapper.appendChild(messageContent);
-
-        renderSources(messageWrapper, sources);
-
-        chatContainer.appendChild(messageWrapper);
-
-        scrollToBottom();
+        if (newChatBtn) {
+            newChatBtn.disabled = false;
+        }
     }
 
-    // ========================================================
-    // ERROR MESSAGE
-    // ========================================================
+
+    // --------------------------------------------------
+    // CHAT MESSAGE RENDERING
+    // --------------------------------------------------
+
+    function renderUserBubble(text) {
+        if (!chatContainer) return;
+
+        const userBubble = document.createElement("div");
+
+        userBubble.className = "message user";
+        userBubble.textContent = String(text ?? "");
+
+        chatContainer.appendChild(userBubble);
+
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function renderBotBubble(text) {
+        if (!chatContainer) return;
+
+        const botBubble = document.createElement("div");
+
+        botBubble.className = "message bot";
+
+        renderFormattedContent(botBubble, text);
+
+        chatContainer.appendChild(botBubble);
+
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
 
     function renderErrorBubble(text) {
-        const messageWrapper = document.createElement("div");
-        messageWrapper.className = "message error-message";
+        if (!chatContainer) return;
 
-        const messageContent = document.createElement("div");
-        messageContent.className = "message-content";
+        const errorBubble = document.createElement("div");
 
-        messageContent.textContent = String(text || "Something went wrong.");
+        errorBubble.className = "message bot error";
+        errorBubble.textContent = String(text);
 
-        messageWrapper.appendChild(messageContent);
-        chatContainer.appendChild(messageWrapper);
+        chatContainer.appendChild(errorBubble);
 
-        scrollToBottom();
+        chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 
-    // ========================================================
-    // WELCOME MESSAGE
-    // ========================================================
-
     function renderWelcomeMessage() {
+        if (!chatContainer) return;
+
         chatContainer.innerHTML = "";
 
         const welcome = document.createElement("div");
-        welcome.className = "welcome-message";
 
-        const heading = document.createElement("h2");
-        heading.textContent = "Welcome to ADISE";
-
-        const description = document.createElement("p");
-        description.textContent =
-            "Your AI assistant. Ask anything to get started.";
-
-        welcome.appendChild(heading);
-        welcome.appendChild(description);
+        welcome.className = "message bot";
+        welcome.textContent =
+            "Welcome to ADISE Chatbot! Ask ADISE anything you want to know.";
 
         chatContainer.appendChild(welcome);
     }
 
-    // ========================================================
-    // LOADING INDICATOR
-    // ========================================================
 
-    function showTypingIndicator() {
-        const typing = document.createElement("div");
-
-        typing.className = "message bot-message typing-indicator";
-        typing.id = "adiseTypingIndicator";
-        typing.textContent = "ADISE is thinking...";
-
-        chatContainer.appendChild(typing);
-
-        scrollToBottom();
-
-        return typing;
-    }
-
-    function removeTypingIndicator() {
-        const typing = document.getElementById(
-            "adiseTypingIndicator"
-        );
-
-        if (typing) {
-            typing.remove();
-        }
-    }
-
-    // ========================================================
-    // UPDATE SEND BUTTON
-    // ========================================================
-
-    function setSendingState(state) {
-        isSending = state;
-        sendBtn.disabled = state;
-        inputField.disabled = state;
-
-        if (state) {
-            sendBtn.textContent = "Sending...";
-        } else {
-            sendBtn.textContent = "Send";
-            inputField.disabled = false;
-            sendBtn.disabled = false;
-        }
-    }
-
-    // ========================================================
+    // --------------------------------------------------
     // LOAD SIDEBAR THREADS
-    // ========================================================
+    // --------------------------------------------------
 
     async function loadSidebarThreads() {
+        if (!threadsContainer) return;
+
         try {
             const response = await fetch("/get_threads", {
                 method: "GET",
-                credentials: "same-origin"
+                credentials: "same-origin",
+                headers: {
+                    "Accept": "application/json"
+                }
             });
 
-            if (response.status === 401) {
-                window.location.href = "/login_page";
-                return;
-            }
-
             if (!response.ok) {
-                throw new Error("Unable to load chat threads.");
+                throw new Error("Unable to retrieve threads.");
             }
 
             const data = await response.json();
 
             threadsContainer.innerHTML = "";
 
-            const threads = Array.isArray(data.threads)
-                ? data.threads
-                : [];
-
-            if (threads.length === 0) {
-                const empty = document.createElement("p");
-
-                empty.className = "empty-threads";
-                empty.textContent = "No previous conversations";
-
-                threadsContainer.appendChild(empty);
+            if (!Array.isArray(data.threads)) {
                 return;
             }
 
-            threads.forEach(thread => {
+            data.threads.forEach(thread => {
+                if (!thread.session_id) return;
+
                 const button = document.createElement("button");
 
                 button.type = "button";
-                button.className = "thread-item";
+
+                // Keep compatibility with existing sidebar CSS.
+                button.className = "chat-item-btn thread-item";
+
+                button.dataset.sessionId = thread.session_id;
+
+                button.textContent =
+                    thread.title || "New conversation";
 
                 if (thread.session_id === currentSessionId) {
                     button.classList.add("active");
                 }
 
-                button.textContent =
-                    thread.title || "Untitled Chat";
-
-                button.addEventListener("click", async () => {
-                    if (isSending) return;
-
-                    currentSessionId = thread.session_id;
-
-                    localStorage.setItem(
-                        "current_session_id",
-                        currentSessionId
-                    );
-
-                    updateActiveThread();
-                    await loadThreadMessages(currentSessionId);
+                button.addEventListener("click", () => {
+                    loadThreadMessages(thread.session_id);
                 });
 
                 threadsContainer.appendChild(button);
             });
 
-            updateActiveThread();
-
         } catch (error) {
-            console.error("[ADISE] Thread loading error:", error);
+            console.error("Failed to load threads:", error);
         }
     }
 
-    // ========================================================
-    // UPDATE ACTIVE THREAD
-    // ========================================================
 
-    function updateActiveThread() {
-        const threadButtons =
-            threadsContainer.querySelectorAll(".thread-item");
-
-        threadButtons.forEach(button => {
-            button.classList.remove("active");
-        });
-
-        threadButtons.forEach(button => {
-            const title = button.textContent;
-
-            const matchingThread = button.dataset.sessionId;
-
-            if (
-                matchingThread &&
-                matchingThread === currentSessionId
-            ) {
-                button.classList.add("active");
-            }
-        });
-    }
-
-    // ========================================================
-    // LOAD OLD CHAT MESSAGES
-    // ========================================================
+    // --------------------------------------------------
+    // LOAD PREVIOUS CHAT HISTORY
+    // --------------------------------------------------
 
     async function loadThreadMessages(sessionId) {
-        if (!sessionId) {
-            renderWelcomeMessage();
+        if (isProcessing || isLoadingThread || !chatContainer) {
             return;
         }
 
-        try {
-            chatContainer.innerHTML = "";
+        if (!sessionId) return;
 
+        isLoadingThread = true;
+
+        currentSessionId = sessionId;
+
+        localStorage.setItem(
+            "current_session_id",
+            sessionId
+        );
+
+        chatContainer.innerHTML = "";
+
+        try {
             const response = await fetch(
-                "/get_thread_messages/" +
-                encodeURIComponent(sessionId),
+                `/get_thread_messages/${encodeURIComponent(sessionId)}`,
                 {
                     method: "GET",
-                    credentials: "same-origin"
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json"
+                    }
                 }
             );
 
-            if (response.status === 401) {
-                window.location.href = "/login_page";
-                return;
-            }
-
             if (!response.ok) {
-                throw new Error("Unable to load chat messages.");
+                throw new Error("Failed to retrieve chat history.");
             }
 
             const data = await response.json();
 
-            const messages = Array.isArray(data.messages)
-                ? data.messages
-                : [];
+            if (
+                !Array.isArray(data.messages) ||
+                data.messages.length === 0
+            ) {
+                const emptyNotice = document.createElement("div");
 
-            if (messages.length === 0) {
-                renderWelcomeMessage();
-                return;
+                emptyNotice.className = "message bot";
+                emptyNotice.textContent =
+                    "No messages saved in this thread yet.";
+
+                chatContainer.appendChild(emptyNotice);
+
+            } else {
+
+                data.messages.forEach(message => {
+                    if (message.user) {
+                        renderUserBubble(message.user);
+                    }
+
+                    if (message.bot) {
+                        renderBotBubble(message.bot);
+
+                        // Restore Tavily sources from saved history.
+                        renderSources(message.sources);
+                    }
+                });
             }
 
-            messages.forEach(message => {
-                renderUserBubble(message.user || "");
-
-                renderBotBubble(
-                    message.bot || "",
-                    message.sources || []
-                );
-            });
-
-            scrollToBottom();
+            await loadSidebarThreads();
 
         } catch (error) {
-            console.error("[ADISE] History loading error:", error);
+            console.error("History loading error:", error);
+
+            chatContainer.innerHTML = "";
 
             renderErrorBubble(
-                "Unable to load this conversation. Please try again."
+                "Failed to retrieve chat history. Please try again."
             );
+
+        } finally {
+            isLoadingThread = false;
         }
     }
 
-    // ========================================================
-    // SEND MESSAGE
-    // ========================================================
+
+    // --------------------------------------------------
+    // SEND MESSAGE TO FLASK BACKEND
+    // --------------------------------------------------
 
     async function sendMessage() {
-        if (isSending) return;
+        if (
+            isProcessing ||
+            isLoadingThread ||
+            !inputField ||
+            !chatContainer
+        ) {
+            return;
+        }
 
         const message = inputField.value.trim();
 
         if (!message) return;
 
-        inputField.value = "";
+        lockUI();
 
         renderUserBubble(message);
 
-        setSendingState(true);
-
-        const typingIndicator = showTypingIndicator();
+        inputField.value = "";
 
         try {
             const response = await fetch("/chat", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
+
                 credentials: "same-origin",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+
                 body: JSON.stringify({
                     message: message,
                     session_id: currentSessionId
                 })
             });
 
-            const data = await response.json();
+            let data;
 
-            removeTypingIndicator();
-
-            if (response.status === 401 || response.status === 403) {
-                renderErrorBubble(
-                    data.reply || "Please log in again."
-                );
-
-                if (response.status === 401) {
-                    window.location.href = "/login_page";
-                }
-
-                return;
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error("Invalid server response.");
             }
 
             if (!response.ok) {
-                renderErrorBubble(
-                    data.reply || "Unable to process your message."
+                throw new Error(
+                    data.error ||
+                    data.reply ||
+                    "The server could not process your request."
                 );
-
-                return;
             }
 
-            // Keep the same session ID for this conversation.
             if (data.session_id) {
                 currentSessionId = data.session_id;
 
                 localStorage.setItem(
                     "current_session_id",
-                    currentSessionId
+                    data.session_id
                 );
             }
 
-            // Render AI response and its Tavily sources.
-            renderBotBubble(
-                data.reply || "ADISE did not return a response.",
-                data.sources || []
-            );
+            const replyText =
+                data.reply || "No response received from ADISE.";
+
+            // Display the AI response.
+            renderBotBubble(replyText);
+
+            // Display Tavily sources only when available.
+            renderSources(data.sources);
 
             await loadSidebarThreads();
 
         } catch (error) {
-            removeTypingIndicator();
-
-            console.error("[ADISE] Send message error:", error);
+            console.error("Chat request failed:", error);
 
             renderErrorBubble(
-                "Connection error. Please check your internet connection and try again."
+                error.message ||
+                "Unable to communicate with the server."
             );
 
         } finally {
-            removeTypingIndicator();
-            setSendingState(false);
-            inputField.focus();
+            unlockUI();
         }
     }
 
-    // ========================================================
+
+    // --------------------------------------------------
     // NEW CHAT
-    // ========================================================
+    // --------------------------------------------------
 
-    newChatBtn.addEventListener("click", () => {
-        if (isSending) return;
+    if (newChatBtn) {
+        newChatBtn.addEventListener("click", () => {
 
-        currentSessionId = null;
+            if (isProcessing || isLoadingThread) return;
 
-        localStorage.removeItem("current_session_id");
+            currentSessionId = null;
 
-        renderWelcomeMessage();
+            localStorage.removeItem("current_session_id");
 
-        updateActiveThread();
+            renderWelcomeMessage();
 
-        inputField.value = "";
-        inputField.focus();
-    });
+            loadSidebarThreads();
+        });
+    }
 
-    // ========================================================
+
+    // --------------------------------------------------
     // SEND BUTTON
-    // ========================================================
+    // --------------------------------------------------
 
-    sendBtn.addEventListener("click", sendMessage);
+    if (sendBtn) {
+        sendBtn.addEventListener("click", sendMessage);
+    }
 
-    // ========================================================
-    // ENTER TO SEND
-    // ========================================================
 
-    inputField.addEventListener("keydown", event => {
-        if (
-            event.key === "Enter" &&
-            !event.shiftKey
-        ) {
-            event.preventDefault();
-            sendMessage();
-        }
-    });
+    // --------------------------------------------------
+    // ENTER KEY
+    // --------------------------------------------------
 
-    // ========================================================
-    // INITIALIZE APPLICATION
-    // ========================================================
+    if (inputField) {
+        inputField.addEventListener("keydown", event => {
+
+            if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !isProcessing
+            ) {
+                event.preventDefault();
+                sendMessage();
+            }
+        });
+    }
+
+
+    // --------------------------------------------------
+    // INITIAL APPLICATION LOAD
+    // --------------------------------------------------
 
     async function initializeApp() {
         await loadSidebarThreads();
 
         if (currentSessionId) {
             await loadThreadMessages(currentSessionId);
-        } else {
-            renderWelcomeMessage();
         }
-
-        inputField.focus();
     }
 
     initializeApp();
+
 });
