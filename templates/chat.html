@@ -250,23 +250,68 @@
             border-bottom: none !important;
         }
 
-        /* SOURCE SECTION */
+        /* COLLAPSIBLE SOURCES */
 
         .sources-section {
-            margin-top: 18px;
-            padding-top: 13px;
+            margin-top: 16px;
+            padding-top: 12px;
             border-top: 1px solid rgba(255,255,255,0.12);
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
             width: 100%;
+            box-sizing: border-box;
         }
 
-        .sources-heading {
+        .sources-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+            padding: 9px 2px;
+            border: none;
+            background: transparent;
+            color: #a5b4fc;
             font-size: 14px;
             font-weight: 700;
-            color: #a5b4fc;
-            margin: 0 0 3px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .sources-toggle:hover {
+            color: #c7d2fe;
+        }
+
+        .sources-toggle:focus-visible {
+            outline: 2px solid #818cf8;
+            outline-offset: 3px;
+            border-radius: 5px;
+        }
+
+        .sources-toggle-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .sources-chevron {
+            display: inline-block;
+            font-size: 17px;
+            transition: transform 0.2s ease;
+        }
+
+        .sources-toggle[aria-expanded="true"] .sources-chevron {
+            transform: rotate(180deg);
+        }
+
+        .sources-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            margin-top: 8px;
+        }
+
+        .sources-list[hidden] {
+            display: none !important;
         }
 
         .source-card {
@@ -336,7 +381,7 @@
             opacity: 0.85;
         }
 
-        /* MOBILE INPUT */
+        /* MOBILE INPUT AND SOURCES */
 
         @media (max-width: 600px) {
             .chat-messages {
@@ -445,7 +490,6 @@
 
         </aside>
 
-
         <!-- MAIN CHAT INTERFACE -->
 
         <main class="chat-main">
@@ -471,7 +515,6 @@
                 </span>
 
             </div>
-
 
             <!-- CHAT MESSAGES -->
 
@@ -501,7 +544,6 @@
                 </div>
 
             </div>
-
 
             <!-- INPUT AREA -->
 
@@ -545,43 +587,33 @@
 
     </div>
 
+    <!-- EXTERNAL JAVASCRIPT LIBRARIES -->
 
-    <!-- =====================================================
-         EXTERNAL JAVASCRIPT LIBRARIES
-    ====================================================== -->
-
-    <!-- Markdown -->
     <script defer
         src="https://cdn.jsdelivr.net/npm/marked/marked.min.js">
     </script>
 
-    <!-- HTML Sanitizer -->
     <script defer
         src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js">
     </script>
 
-    <!-- KaTeX -->
     <script defer
         src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js">
     </script>
 
-    <!-- KaTeX Auto Render -->
     <script defer
         src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js">
     </script>
 
-    <!-- ADISE Application JavaScript -->
+    <!-- ADISE APPLICATION JAVASCRIPT -->
+
     <script defer
         src="{{ url_for('static', filename='js/app.js') }}">
     </script>
 
-
-    <!-- =====================================================
-         MOBILE SIDEBAR & LOGOUT
-    ====================================================== -->
+    <!-- MOBILE SIDEBAR & LOGOUT -->
 
     <script>
-
         document.addEventListener("DOMContentLoaded", () => {
 
             const menuToggleBtn =
@@ -596,7 +628,6 @@
             const logoutBtn =
                 document.getElementById("logoutBtn");
 
-
             // MOBILE SIDEBAR TOGGLE
 
             menuToggleBtn?.addEventListener("click", (event) => {
@@ -606,7 +637,6 @@
                 appContainer.classList.toggle("sidebar-active");
 
             });
-
 
             // CLOSE SIDEBAR AFTER SELECTING AN ITEM
 
@@ -630,7 +660,6 @@
                 }
 
             });
-
 
             // CLOSE WHEN CLICKING OUTSIDE
 
@@ -656,7 +685,6 @@
 
             });
 
-
             // RESET MOBILE SIDEBAR ON DESKTOP RESIZE
 
             window.addEventListener("resize", () => {
@@ -670,7 +698,6 @@
                 }
 
             });
-
 
             // LOGOUT
 
@@ -717,7 +744,6 @@
             );
 
         });
-
     </script>
 
 </body>

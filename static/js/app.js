@@ -58,14 +58,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 breaks: false
             });
 
-            // Sanitize generated HTML.
             html = window.DOMPurify.sanitize(html, {
                 USE_PROFILES: { html: true }
             });
 
             element.innerHTML = html;
 
-            // Open normal Markdown links safely in a new tab.
+            // Open normal Markdown links safely.
             element.querySelectorAll("a").forEach(link => {
                 const safeURL = getSafeSourceURL(
                     link.getAttribute("href")
@@ -102,17 +101,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // --------------------------------------------------
-    // RENDER TAVILY SOURCES
-    // Only shown when backend supplies valid sources.
+    // RENDER COLLAPSIBLE TAVILY SOURCES
+    // Sources are hidden until the user expands them.
     // --------------------------------------------------
 
-    function renderSources(sources) {
-        if (!chatContainer || !Array.isArray(sources)) {
+    function renderSources(sources, parentElement = chatContainer) {
+
+        if (
+            !parentElement ||
+            !Array.isArray(sources) ||
+            sources.length === 0
+        ) {
             return;
         }
 
+        // Validate all source URLs.
         const validSources = sources
             .map(source => {
+
+                if (!source || typeof source !== "object") {
+                    return null;
+                }
+
                 const safeURL = getSafeSourceURL(source.url);
 
                 if (!safeURL) return null;
@@ -131,8 +141,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     title: String(
                         source.title || website || "Source"
                     ),
+
                     url: safeURL,
+
                     website: String(website || ""),
+
                     published_date: String(
                         source.published_date || ""
                     )
@@ -140,20 +153,47 @@ document.addEventListener("DOMContentLoaded", () => {
             })
             .filter(Boolean);
 
+        // Never display an empty Sources section.
         if (validSources.length === 0) {
             return;
         }
 
-        const section = document.createElement("div");
+        // Main section.
+        const section = document.createElement("section");
         section.className = "sources-section";
 
-        const heading = document.createElement("div");
-        heading.className = "sources-heading";
-        heading.textContent = "Sources";
+        // Expand/collapse button.
+        const toggle = document.createElement("button");
 
-        section.appendChild(heading);
+        toggle.type = "button";
+        toggle.className = "sources-toggle";
+        toggle.setAttribute("aria-expanded", "false");
 
+        // Button label.
+        const label = document.createElement("span");
+
+        label.className = "sources-toggle-label";
+        label.textContent = `Sources (${validSources.length})`;
+
+        // Arrow indicator.
+        const chevron = document.createElement("span");
+
+        chevron.className = "sources-chevron";
+        chevron.textContent = "⌄";
+        chevron.setAttribute("aria-hidden", "true");
+
+        toggle.appendChild(label);
+        toggle.appendChild(chevron);
+
+        // Source list.
+        const list = document.createElement("div");
+
+        list.className = "sources-list";
+        list.hidden = true;
+
+        // Create each source card.
         validSources.forEach(source => {
+
             const card = document.createElement("div");
             card.className = "source-card";
 
@@ -161,27 +201,34 @@ document.addEventListener("DOMContentLoaded", () => {
             info.className = "source-info";
 
             const title = document.createElement("div");
+
             title.className = "source-title";
             title.textContent = source.title;
 
             const website = document.createElement("div");
+
             website.className = "source-website";
             website.textContent = source.website;
 
             info.appendChild(title);
             info.appendChild(website);
 
+            // Publication date, when available.
             if (source.published_date) {
+
                 const date = document.createElement("div");
+
                 date.className = "source-date";
                 date.textContent = source.published_date;
+
                 info.appendChild(date);
             }
 
+            // Open source button.
             const openButton = document.createElement("a");
 
             openButton.className = "source-open-button";
-            openButton.textContent = "Open Source";
+            openButton.textContent = "Open Source ↗";
             openButton.href = source.url;
             openButton.target = "_blank";
             openButton.rel = "noopener noreferrer";
@@ -189,10 +236,31 @@ document.addEventListener("DOMContentLoaded", () => {
             card.appendChild(info);
             card.appendChild(openButton);
 
-            section.appendChild(card);
+            list.appendChild(card);
         });
 
-        chatContainer.appendChild(section);
+        // Expand/collapse functionality.
+        toggle.addEventListener("click", () => {
+
+            const isExpanded =
+                toggle.getAttribute("aria-expanded") === "true";
+
+            const shouldExpand = !isExpanded;
+
+            toggle.setAttribute(
+                "aria-expanded",
+                String(shouldExpand)
+            );
+
+            list.hidden = !shouldExpand;
+
+        });
+
+        section.appendChild(toggle);
+        section.appendChild(list);
+
+        parentElement.appendChild(section);
+
         chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 
@@ -255,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function renderBotBubble(text) {
-        if (!chatContainer) return;
+        if (!chatContainer) return null;
 
         const botBubble = document.createElement("div");
 
@@ -266,6 +334,8 @@ document.addEventListener("DOMContentLoaded", () => {
         chatContainer.appendChild(botBubble);
 
         chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        return botBubble;
     }
 
     function renderErrorBubble(text) {
@@ -325,13 +395,13 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             data.threads.forEach(thread => {
+
                 if (!thread.session_id) return;
 
                 const button = document.createElement("button");
 
                 button.type = "button";
 
-                // Keep compatibility with existing sidebar CSS.
                 button.className = "chat-item-btn thread-item";
 
                 button.dataset.sessionId = thread.session_id;
@@ -361,6 +431,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function loadThreadMessages(sessionId) {
+
         if (isProcessing || isLoadingThread || !chatContainer) {
             return;
         }
@@ -400,6 +471,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 !Array.isArray(data.messages) ||
                 data.messages.length === 0
             ) {
+
                 const emptyNotice = document.createElement("div");
 
                 emptyNotice.className = "message bot";
@@ -411,15 +483,24 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
 
                 data.messages.forEach(message => {
+
                     if (message.user) {
                         renderUserBubble(message.user);
                     }
 
                     if (message.bot) {
-                        renderBotBubble(message.bot);
 
-                        // Restore Tavily sources from saved history.
-                        renderSources(message.sources);
+                        // Render bot message.
+                        const botBubble = renderBotBubble(message.bot);
+
+                        // Restore expandable sources inside
+                        // the corresponding bot message.
+                        if (botBubble) {
+                            renderSources(
+                                message.sources,
+                                botBubble
+                            );
+                        }
                     }
                 });
             }
@@ -427,6 +508,7 @@ document.addEventListener("DOMContentLoaded", () => {
             await loadSidebarThreads();
 
         } catch (error) {
+
             console.error("History loading error:", error);
 
             chatContainer.innerHTML = "";
@@ -446,6 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function sendMessage() {
+
         if (
             isProcessing ||
             isLoadingThread ||
@@ -466,7 +549,9 @@ document.addEventListener("DOMContentLoaded", () => {
         inputField.value = "";
 
         try {
+
             const response = await fetch("/chat", {
+
                 method: "POST",
 
                 credentials: "same-origin",
@@ -491,6 +576,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             if (!response.ok) {
+
                 throw new Error(
                     data.error ||
                     data.reply ||
@@ -499,6 +585,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             if (data.session_id) {
+
                 currentSessionId = data.session_id;
 
                 localStorage.setItem(
@@ -510,15 +597,18 @@ document.addEventListener("DOMContentLoaded", () => {
             const replyText =
                 data.reply || "No response received from ADISE.";
 
-            // Display the AI response.
-            renderBotBubble(replyText);
+            // Render bot message.
+            const botBubble = renderBotBubble(replyText);
 
-            // Display Tavily sources only when available.
-            renderSources(data.sources);
+            // Show expandable sources only if real sources exist.
+            if (botBubble) {
+                renderSources(data.sources, botBubble);
+            }
 
             await loadSidebarThreads();
 
         } catch (error) {
+
             console.error("Chat request failed:", error);
 
             renderErrorBubble(
@@ -537,6 +627,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     if (newChatBtn) {
+
         newChatBtn.addEventListener("click", () => {
 
             if (isProcessing || isLoadingThread) return;
@@ -566,6 +657,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     if (inputField) {
+
         inputField.addEventListener("keydown", event => {
 
             if (
@@ -585,6 +677,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function initializeApp() {
+
         await loadSidebarThreads();
 
         if (currentSessionId) {
