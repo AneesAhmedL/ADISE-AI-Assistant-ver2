@@ -13,6 +13,41 @@ document.addEventListener("DOMContentLoaded", () => {
     let isLoadingThread = false;
 
     // --------------------------------------------------
+    // SMART AUTO-SCROLL
+    // --------------------------------------------------
+
+    let autoScrollEnabled = true;
+
+    function isNearBottom() {
+        if (!chatContainer) return true;
+
+        return (
+            chatContainer.scrollHeight -
+            chatContainer.scrollTop -
+            chatContainer.clientHeight
+        ) < 100;
+    }
+
+    function scrollToBottom(force = false) {
+        if (!chatContainer) return;
+
+        if (force) {
+            autoScrollEnabled = true;
+        }
+
+        if (autoScrollEnabled) {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+    }
+
+    if (chatContainer) {
+        chatContainer.addEventListener("scroll", () => {
+            autoScrollEnabled = isNearBottom();
+        });
+    }
+
+
+    // --------------------------------------------------
     // SAFE URL VALIDATION
     // --------------------------------------------------
 
@@ -49,7 +84,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!rawDate) return "";
 
-        // Handle common date-only format: YYYY-MM-DD
         const dateOnlyMatch = rawDate.match(
             /^(\d{4})-(\d{2})-(\d{2})$/
         );
@@ -149,7 +183,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     function renderSources(sources, parentElement = chatContainer) {
-
         if (
             !parentElement ||
             !Array.isArray(sources) ||
@@ -160,7 +193,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const validSources = sources
             .map(source => {
-
                 if (!source || typeof source !== "object") {
                     return null;
                 }
@@ -219,7 +251,6 @@ document.addEventListener("DOMContentLoaded", () => {
         list.hidden = true;
 
         validSources.forEach(source => {
-
             const card = document.createElement("div");
             card.className = "source-card";
 
@@ -258,7 +289,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         toggle.addEventListener("click", () => {
-
             const isExpanded =
                 toggle.getAttribute("aria-expanded") === "true";
 
@@ -277,7 +307,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         parentElement.appendChild(section);
 
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        scrollToBottom();
     }
 
 
@@ -334,7 +364,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatContainer.appendChild(userBubble);
 
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        scrollToBottom(true);
     }
 
 
@@ -346,7 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatContainer.appendChild(botBubble);
 
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        scrollToBottom();
 
         return botBubble;
     }
@@ -362,7 +392,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatContainer.appendChild(botBubble);
 
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        scrollToBottom(true);
 
         return botBubble;
     }
@@ -377,7 +407,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatContainer.appendChild(errorBubble);
 
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        scrollToBottom();
     }
 
 
@@ -386,6 +416,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         chatContainer.innerHTML = "";
 
+        autoScrollEnabled = true;
+
         const welcome = document.createElement("div");
         welcome.className = "message bot";
 
@@ -393,6 +425,8 @@ document.addEventListener("DOMContentLoaded", () => {
             "Welcome to ADISE Chatbot! Ask ADISE anything you want to know.";
 
         chatContainer.appendChild(welcome);
+
+        scrollToBottom(true);
     }
 
 
@@ -423,7 +457,6 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!Array.isArray(data.threads)) return;
 
             data.threads.forEach(thread => {
-
                 if (!thread.session_id) return;
 
                 const button = document.createElement("button");
@@ -457,7 +490,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function loadThreadMessages(sessionId) {
-
         if (isProcessing || isLoadingThread || !chatContainer) {
             return;
         }
@@ -470,6 +502,7 @@ document.addEventListener("DOMContentLoaded", () => {
         localStorage.setItem("current_session_id", sessionId);
 
         chatContainer.innerHTML = "";
+        autoScrollEnabled = true;
 
         try {
             const response = await fetch(
@@ -493,7 +526,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 !Array.isArray(data.messages) ||
                 data.messages.length === 0
             ) {
-
                 const emptyNotice = document.createElement("div");
 
                 emptyNotice.className = "message bot";
@@ -503,15 +535,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 chatContainer.appendChild(emptyNotice);
 
             } else {
-
                 data.messages.forEach(message => {
-
                     if (message.user) {
                         renderUserBubble(message.user);
                     }
 
                     if (message.bot) {
-
                         const botBubble = renderBotBubble(message.bot);
 
                         if (botBubble) {
@@ -521,10 +550,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
             }
 
+            scrollToBottom(true);
+
             await loadSidebarThreads();
 
         } catch (error) {
-
             console.error("History loading error:", error);
 
             chatContainer.innerHTML = "";
@@ -544,7 +574,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function readStreamingResponse(response) {
-
         if (!response.ok) {
             let errorData = {};
 
@@ -569,21 +598,100 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const reader = response.body.getReader();
 
-        // UTF-8 decoder: preserve characters split between chunks.
         const decoder = new TextDecoder("utf-8", {
             fatal: false
         });
 
         let buffer = "";
         let fullReply = "";
+        let displayedReply = "";
         let sources = [];
         let botBubble = null;
         let receivedMeta = false;
         let completed = false;
         let streamError = null;
 
-        function processEvent(line) {
+        // Word-by-word typing queue
+        let typingQueue = [];
+        let typingTimer = null;
+        let typingResolver = null;
 
+        function enqueueTyping(text) {
+            const parts = text.split(/(\s+)/).filter(Boolean);
+
+            typingQueue.push(...parts);
+
+            pumpTyping();
+        }
+
+        function pumpTyping() {
+            if (typingTimer !== null) return;
+
+            typingTimer = setTimeout(() => {
+                typingTimer = null;
+
+                if (typingQueue.length === 0) {
+                    if (typingResolver) {
+                        const resolve = typingResolver;
+                        typingResolver = null;
+                        resolve();
+                    }
+                    return;
+                }
+
+                // Display more words if the queue is growing.
+                const count = typingQueue.length > 100
+                    ? 5
+                    : typingQueue.length > 30
+                        ? 3
+                        : 1;
+
+                for (
+                    let i = 0;
+                    i < count && typingQueue.length;
+                    i++
+                ) {
+                    displayedReply += typingQueue.shift();
+                }
+
+                if (!botBubble) {
+                    botBubble = createStreamingBotBubble();
+                }
+
+                if (botBubble) {
+                    renderFormattedContent(
+                        botBubble,
+                        displayedReply
+                    );
+
+                    scrollToBottom();
+                }
+
+                pumpTyping();
+
+            }, 30);
+        }
+
+        function waitForTyping() {
+            if (
+                typingQueue.length === 0 &&
+                typingTimer === null
+            ) {
+                return Promise.resolve();
+            }
+
+            return new Promise(resolve => {
+                typingResolver = resolve;
+                pumpTyping();
+            });
+        }
+
+
+        // --------------------------------------------------
+        // PROCESS STREAM EVENTS
+        // --------------------------------------------------
+
+        function processEvent(line) {
             if (!line.trim()) return;
 
             let event;
@@ -596,7 +704,6 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             switch (event.type) {
-
                 case "meta":
 
                     receivedMeta = true;
@@ -620,22 +727,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 case "delta":
 
                     if (typeof event.content === "string") {
-
                         fullReply += event.content;
 
                         if (!botBubble) {
                             botBubble = createStreamingBotBubble();
                         }
 
-                        if (botBubble) {
-                            renderFormattedContent(
-                                botBubble,
-                                fullReply
-                            );
-
-                            chatContainer.scrollTop =
-                                chatContainer.scrollHeight;
-                        }
+                        enqueueTyping(event.content);
                     }
 
                     break;
@@ -667,10 +765,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
 
+        // --------------------------------------------------
+        // READ STREAM
+        // --------------------------------------------------
+
         try {
-
             while (true) {
-
                 const { value, done } = await reader.read();
 
                 if (done) {
@@ -683,7 +783,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const lines = buffer.split("\n");
 
-                // Keep incomplete NDJSON line for the next chunk.
+                // Keep incomplete NDJSON line.
                 buffer = lines.pop() || "";
 
                 for (const line of lines) {
@@ -691,7 +791,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
 
-            // Flush any remaining UTF-8 bytes.
+            // Flush remaining UTF-8 bytes.
             buffer += decoder.decode();
 
             if (buffer.trim()) {
@@ -703,6 +803,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
 
+        // Wait for the typing queue to finish.
+        await waitForTyping();
+
+
+        // --------------------------------------------------
+        // FINAL RESPONSE
+        // --------------------------------------------------
+
         if (!receivedMeta) {
             throw new Error(
                 "The server did not send valid streaming metadata."
@@ -710,19 +818,19 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (fullReply.trim()) {
-
             if (botBubble) {
+                // Render the complete final Markdown.
                 renderFormattedContent(botBubble, fullReply);
 
                 renderSources(sources, botBubble);
+
+                scrollToBottom();
             }
 
         } else if (streamError) {
-
             renderErrorBubble(streamError);
 
         } else {
-
             renderErrorBubble(
                 "No response received from ADISE."
             );
@@ -747,7 +855,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function sendMessage() {
-
         if (
             isProcessing ||
             isLoadingThread ||
@@ -768,9 +875,7 @@ document.addEventListener("DOMContentLoaded", () => {
         inputField.value = "";
 
         try {
-
             const response = await fetch("/chat", {
-
                 method: "POST",
 
                 credentials: "same-origin",
@@ -791,7 +896,6 @@ document.addEventListener("DOMContentLoaded", () => {
             await loadSidebarThreads();
 
         } catch (error) {
-
             console.error("Chat streaming error:", error);
 
             renderErrorBubble(
@@ -810,9 +914,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     if (newChatBtn) {
-
         newChatBtn.addEventListener("click", () => {
-
             if (isProcessing || isLoadingThread) return;
 
             currentSessionId = null;
@@ -840,9 +942,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     if (inputField) {
-
         inputField.addEventListener("keydown", event => {
-
             if (
                 event.key === "Enter" &&
                 !event.shiftKey &&
@@ -860,7 +960,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // --------------------------------------------------
 
     async function initializeApp() {
-
         await loadSidebarThreads();
 
         if (currentSessionId) {
