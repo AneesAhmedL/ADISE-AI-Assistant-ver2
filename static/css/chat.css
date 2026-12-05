@@ -1,6 +1,6 @@
 
 /* =========================================
-   ADISE 2.0 —
+   ADISE 2.0
 ========================================= */
 
 :root {
@@ -261,11 +261,13 @@ input:focus-visible {
 }
 
 /* =========================================
-   COMMON GLASS MESSAGE STRUCTURE
+   USER + AI — IDENTICAL GLASS BOX DESIGN
 ========================================= */
 
-.message {
+.message.user,
+.message.bot {
     position: relative;
+    isolation: isolate;
 
     max-width: 75%;
     padding: 16px 20px;
@@ -278,83 +280,9 @@ input:focus-visible {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 
-    /* Real glass effect */
-    -webkit-backdrop-filter: blur(16px) saturate(145%);
-    backdrop-filter: blur(16px) saturate(145%);
+    color: var(--text-primary);
 
-    /* Keep glass content readable */
-    color: #F0F4FA;
-
-    /* Glass depth */
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        inset 0 0 20px rgba(255, 255, 255, 0.025),
-        0 8px 28px rgba(0, 0, 0, 0.22);
-
-    animation: messageAppear 0.3s ease;
-}
-
-/* =========================================
-   USER MESSAGE — BLUE GLASS
-========================================= */
-
-.message.user {
-    align-self: flex-end;
-
-    background: linear-gradient(
-        135deg,
-        rgba(15, 45, 78, 0.34),
-        rgba(9, 25, 46, 0.27)
-    );
-
-    color: #FFFFFF;
-    font-weight: 500;
-
-    border: 1px solid rgba(69, 170, 255, 0.75);
-    border-bottom-right-radius: 4px;
-
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.20),
-        inset 0 0 20px rgba(69, 200, 255, 0.06),
-        0 8px 25px rgba(0, 0, 0, 0.24),
-        0 0 14px rgba(22, 140, 255, 0.13);
-}
-
-/* User glass reflection */
-
-.message.user::before {
-    content: "";
-    position: absolute;
-
-    top: 0;
-    left: 14px;
-    right: 14px;
-
-    height: 1px;
-
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(255, 255, 255, 0.55),
-        transparent
-    );
-
-    pointer-events: none;
-}
-
-/* =========================================
-   AI RESPONSE — PREMIUM REACTOR GLASS
-========================================= */
-
-.message.bot {
-    align-self: flex-start;
-
-    position: relative;
-    isolation: isolate;
-
-    color: #F0F4FA;
-
-    /* Transparent glass interior */
+    /* IDENTICAL TRANSPARENT GLASS */
     background:
         linear-gradient(
             135deg,
@@ -362,7 +290,7 @@ input:focus-visible {
             rgba(8, 19, 34, 0.27)
         ) padding-box,
 
-        /* Premium red + blue glass border */
+        /* IDENTICAL GRADIENT BORDER */
         linear-gradient(
             125deg,
             rgba(255, 48, 61, 0.95),
@@ -372,12 +300,12 @@ input:focus-visible {
         ) border-box;
 
     border: 1px solid transparent;
-    border-bottom-left-radius: 4px;
 
-    /* Same premium glass treatment as user */
+    /* IDENTICAL GLASS BLUR */
     -webkit-backdrop-filter: blur(16px) saturate(145%);
     backdrop-filter: blur(16px) saturate(145%);
 
+    /* IDENTICAL PREMIUM SHADOW */
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.19),
         inset 0 0 22px rgba(69, 200, 255, 0.055),
@@ -385,15 +313,38 @@ input:focus-visible {
         0 0 16px rgba(255, 48, 61, 0.10),
         0 0 18px rgba(69, 200, 255, 0.12);
 
-    animation: botAppear 0.35s ease;
+    animation: messageAppear 0.3s ease;
 }
 
-/* AI glass top reflection */
+/* =========================================
+   USER MESSAGE — RIGHT SIDE
+   SAME GLASS DESIGN
+========================================= */
 
+.message.user {
+    align-self: flex-end;
+    border-bottom-right-radius: 4px;
+}
+
+/* =========================================
+   AI RESPONSE — LEFT SIDE
+   SAME GLASS DESIGN
+========================================= */
+
+.message.bot {
+    align-self: flex-start;
+    border-bottom-left-radius: 4px;
+}
+
+/* =========================================
+   IDENTICAL GLASS REFLECTION
+========================================= */
+
+.message.user::before,
 .message.bot::before {
     content: "";
-    position: absolute;
 
+    position: absolute;
     top: 0;
     left: 14px;
     right: 14px;
@@ -412,25 +363,13 @@ input:focus-visible {
 }
 
 /* =========================================
-   MESSAGE ANIMATIONS
+   MESSAGE ANIMATION
 ========================================= */
 
 @keyframes messageAppear {
     from {
         opacity: 0;
         transform: translateY(6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes botAppear {
-    from {
-        opacity: 0;
-        transform: translateY(7px);
     }
 
     to {
@@ -843,7 +782,8 @@ input:focus-visible {
         padding: 15px;
     }
 
-    .message {
+    .message.user,
+    .message.bot {
         max-width: 90%;
     }
 
@@ -870,7 +810,8 @@ input:focus-visible {
 ========================================= */
 
 @media (prefers-reduced-motion: reduce) {
-    .message,
+    .message.user,
+    .message.bot,
     .typing-indicator span {
         animation: none;
     }
