@@ -1,6 +1,8 @@
 
 /* =========================================
-   ADISE 2.0 
+   ADISE 2.0 — IRON GOTHAM REACTOR EDITION
+   Transparent Glass Messages
+   Reactor Background • Crimson Red • Electric Blue
 ========================================= */
 
 :root {
@@ -218,13 +220,13 @@ input:focus-visible {
     overflow: hidden;
 }
 
-/* Background image sits behind all chat content */
+/* Background image */
 
 .chat-main::before {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: 0;
     pointer-events: none;
 
     background-image:
@@ -279,31 +281,31 @@ input:focus-visible {
 }
 
 /* =========================================
-   USER MESSAGE
+   USER MESSAGE — TRANSPARENT BLUE GLASS
 ========================================= */
 
 .message.user {
     align-self: flex-end;
 
-    background: linear-gradient(
-        135deg,
-        rgba(16, 33, 58, 0.95),
-        rgba(20, 43, 73, 0.95)
-    );
+    background: rgba(16, 33, 58, 0.18);
 
-    color: #F0F6FF;
+    color: #FFFFFF;
     font-weight: 500;
 
+    /* Original user border preserved */
     border: 1px solid #1767B4;
     border-bottom-right-radius: 3px;
 
     box-shadow:
-        0 5px 18px rgba(0, 0, 0, 0.3),
+        0 5px 18px rgba(0, 0, 0, 0.2),
         0 0 12px rgba(22, 140, 255, 0.08);
+
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
 }
 
 /* =========================================
-   AI RESPONSE
+   AI RESPONSE — TRANSPARENT REACTOR GLASS
 ========================================= */
 
 .message.bot {
@@ -311,12 +313,12 @@ input:focus-visible {
     isolation: isolate;
     align-self: flex-start;
 
-    color: var(--text-primary);
+    color: #FFFFFF;
 
     background:
         linear-gradient(
-            rgba(12, 18, 29, 0.94),
-            rgba(12, 18, 29, 0.94)
+            rgba(12, 18, 29, 0.18),
+            rgba(12, 18, 29, 0.18)
         ) padding-box,
         linear-gradient(
             135deg,
@@ -326,12 +328,16 @@ input:focus-visible {
             #45C8FF
         ) border-box;
 
+    /* Original AI gradient border preserved */
     border: 1px solid transparent;
     border-bottom-left-radius: 3px;
 
     box-shadow:
-        0 6px 22px rgba(0, 0, 0, 0.3),
+        0 6px 22px rgba(0, 0, 0, 0.2),
         0 0 13px rgba(69, 200, 255, 0.055);
+
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
 
     animation: botAppear 0.35s ease;
 }
