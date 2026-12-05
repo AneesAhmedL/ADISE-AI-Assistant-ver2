@@ -1,7 +1,5 @@
-
 /* =========================================
-   ADISE 2.0 — IRON GOTHAM REACTOR EDITION
-   AI BORDER ONLY — RED + ELECTRIC BLUE
+   ADISE 2.0
 ========================================= */
 
 :root {
@@ -331,12 +329,13 @@ input:focus-visible {
 }
 
 /* =========================================
-   AI RESPONSE — ONLY BORDER CHANGED
+   AI RESPONSE — RED + BLUE BORDER ONLY
    ORIGINAL GLASS BACKGROUND PRESERVED
 ========================================= */
 
 .message.bot:not(.error) {
     position: relative;
+    isolation: isolate;
 
     align-self: flex-start;
     max-width: 75%;
@@ -353,22 +352,11 @@ input:focus-visible {
     overflow-wrap: anywhere;
     word-break: break-word;
 
-    /* RED + BLUE BORDER ONLY */
-    border: 1.5px solid transparent !important;
-
-    border-image: linear-gradient(
-        135deg,
-        #FF303D 0%,
-        #FF5260 30%,
-        #168CFF 70%,
-        #45C8FF 100%
-    ) 1;
-
-    /*
-       ORIGINAL TRANSPARENT GLASS BACKGROUND
-       PRESERVED — NO COLOR CHANGE
-    */
+    /* Original transparent glass background */
     background: var(--glass-bg) !important;
+
+    /* Gradient border is drawn separately */
+    border: 1px solid transparent !important;
 
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     backdrop-filter: blur(var(--glass-blur)) saturate(150%);
@@ -384,6 +372,46 @@ input:focus-visible {
     font-weight: 400;
 
     animation: messageAppear 0.3s ease;
+}
+
+/* =========================================
+   AI RESPONSE — GRADIENT BORDER LAYER
+   STANDARD MASK + WEBKIT FALLBACK
+========================================= */
+
+.message.bot:not(.error)::after {
+    content: "";
+    position: absolute;
+
+    inset: -1px;
+    padding: 1.5px;
+
+    border-radius: inherit;
+
+    background: linear-gradient(
+        135deg,
+        #FF303D 0%,
+        #FF5260 30%,
+        #168CFF 70%,
+        #45C8FF 100%
+    );
+
+    /* WebKit mask */
+    -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+
+    -webkit-mask-composite: xor;
+
+    /* Standard mask */
+    mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+
+    mask-composite: exclude;
+
+    pointer-events: none;
+    z-index: -1;
 }
 
 /* =========================================
