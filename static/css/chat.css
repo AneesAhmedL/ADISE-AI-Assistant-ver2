@@ -1,6 +1,6 @@
 
 /* =========================================
-   ADISE 2.0
+   ADISE 2.0 
 ========================================= */
 
 :root {
@@ -38,9 +38,10 @@
 
     --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.4);
 
-    /* Shared glass settings */
-    --glass-bg: rgba(12, 35, 59, 0.28);
-    --glass-border: rgba(69, 170, 255, 0.75);
+    /* Shared glass settings for BOTH messages */
+    --glass-bg: rgba(8, 30, 52, 0.12);
+    --glass-border: rgba(69, 170, 255, 0.80);
+    --glass-blur: 5px;
 }
 
 * {
@@ -229,10 +230,11 @@ input:focus-visible {
     z-index: 0;
     pointer-events: none;
 
+    /* Keep the reactor artwork clearly visible */
     background-image:
         linear-gradient(
-            rgba(5, 8, 14, 0.18),
-            rgba(5, 8, 14, 0.32)
+            rgba(5, 8, 14, 0.06),
+            rgba(5, 8, 14, 0.12)
         ),
         url("/static/images/adise-reactor-bg.png");
 
@@ -265,7 +267,7 @@ input:focus-visible {
 }
 
 /* =========================================
-   BOTH MESSAGES — IDENTICAL GLASS DESIGN
+   BOTH MESSAGES — SAME GLASS DESIGN
 ========================================= */
 
 .message.user,
@@ -283,26 +285,22 @@ input:focus-visible {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 
-    /* IDENTICAL TRANSPARENT GLASS */
-    background: linear-gradient(
-        135deg,
-        rgba(15, 45, 78, 0.34),
-        rgba(9, 25, 46, 0.27)
-    ) !important;
+    /* Identical transparent glass */
+    background: var(--glass-bg) !important;
 
-    /* IDENTICAL ELECTRIC BLUE BORDER */
+    /* Identical electric-blue border */
     border: 1px solid var(--glass-border) !important;
 
-    /* IDENTICAL GLASS BLUR */
-    -webkit-backdrop-filter: blur(16px) saturate(145%);
-    backdrop-filter: blur(16px) saturate(145%);
+    /* Light blur allows the reactor artwork to show */
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
 
-    /* IDENTICAL GLASS DEPTH */
+    /* Identical premium glass depth */
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.20),
-        inset 0 0 20px rgba(69, 200, 255, 0.06),
-        0 8px 25px rgba(0, 0, 0, 0.24),
-        0 0 14px rgba(22, 140, 255, 0.13);
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 15px rgba(69, 200, 255, 0.04),
+        0 6px 22px rgba(0, 0, 0, 0.16),
+        0 0 12px rgba(22, 140, 255, 0.12);
 
     color: #FFFFFF;
 
@@ -315,6 +313,7 @@ input:focus-visible {
 
 .message.user {
     align-self: flex-end;
+
     border-bottom-right-radius: 4px;
 
     color: #FFFFFF;
@@ -327,6 +326,7 @@ input:focus-visible {
 
 .message.bot {
     align-self: flex-start;
+
     border-bottom-left-radius: 4px;
 
     color: #FFFFFF;
