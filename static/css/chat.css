@@ -37,6 +37,10 @@
     --danger: #FF6472;
 
     --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.4);
+
+    /* Shared glass settings */
+    --glass-bg: rgba(12, 35, 59, 0.28);
+    --glass-border: rgba(69, 170, 255, 0.75);
 }
 
 * {
@@ -261,13 +265,12 @@ input:focus-visible {
 }
 
 /* =========================================
-   USER + AI — IDENTICAL GLASS BOX DESIGN
+   BOTH MESSAGES — IDENTICAL GLASS DESIGN
 ========================================= */
 
 .message.user,
 .message.bot {
     position: relative;
-    isolation: isolate;
 
     max-width: 75%;
     padding: 16px 20px;
@@ -280,60 +283,54 @@ input:focus-visible {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 
-    color: var(--text-primary);
-
     /* IDENTICAL TRANSPARENT GLASS */
-    background:
-        linear-gradient(
-            135deg,
-            rgba(20, 30, 48, 0.34),
-            rgba(8, 19, 34, 0.27)
-        ) padding-box,
+    background: linear-gradient(
+        135deg,
+        rgba(15, 45, 78, 0.34),
+        rgba(9, 25, 46, 0.27)
+    ) !important;
 
-        /* IDENTICAL GRADIENT BORDER */
-        linear-gradient(
-            125deg,
-            rgba(255, 48, 61, 0.95),
-            rgba(168, 50, 80, 0.65),
-            rgba(23, 111, 192, 0.75),
-            rgba(69, 200, 255, 0.95)
-        ) border-box;
-
-    border: 1px solid transparent;
+    /* IDENTICAL ELECTRIC BLUE BORDER */
+    border: 1px solid var(--glass-border) !important;
 
     /* IDENTICAL GLASS BLUR */
     -webkit-backdrop-filter: blur(16px) saturate(145%);
     backdrop-filter: blur(16px) saturate(145%);
 
-    /* IDENTICAL PREMIUM SHADOW */
+    /* IDENTICAL GLASS DEPTH */
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.19),
-        inset 0 0 22px rgba(69, 200, 255, 0.055),
-        0 8px 28px rgba(0, 0, 0, 0.25),
-        0 0 16px rgba(255, 48, 61, 0.10),
-        0 0 18px rgba(69, 200, 255, 0.12);
+        inset 0 1px 0 rgba(255, 255, 255, 0.20),
+        inset 0 0 20px rgba(69, 200, 255, 0.06),
+        0 8px 25px rgba(0, 0, 0, 0.24),
+        0 0 14px rgba(22, 140, 255, 0.13);
+
+    color: #FFFFFF;
 
     animation: messageAppear 0.3s ease;
 }
 
 /* =========================================
    USER MESSAGE — RIGHT SIDE
-   SAME GLASS DESIGN
 ========================================= */
 
 .message.user {
     align-self: flex-end;
     border-bottom-right-radius: 4px;
+
+    color: #FFFFFF;
+    font-weight: 500;
 }
 
 /* =========================================
-   AI RESPONSE — LEFT SIDE
-   SAME GLASS DESIGN
+   AI MESSAGE — LEFT SIDE
 ========================================= */
 
 .message.bot {
     align-self: flex-start;
     border-bottom-left-radius: 4px;
+
+    color: #FFFFFF;
+    font-weight: 400;
 }
 
 /* =========================================
@@ -343,8 +340,8 @@ input:focus-visible {
 .message.user::before,
 .message.bot::before {
     content: "";
-
     position: absolute;
+
     top: 0;
     left: 14px;
     right: 14px;
@@ -354,8 +351,7 @@ input:focus-visible {
     background: linear-gradient(
         90deg,
         transparent,
-        rgba(255, 255, 255, 0.65),
-        rgba(69, 200, 255, 0.35),
+        rgba(255, 255, 255, 0.55),
         transparent
     );
 
@@ -379,7 +375,7 @@ input:focus-visible {
 }
 
 /* =========================================
-   AI TEXT
+   AI TEXT FORMATTING
 ========================================= */
 
 .message.bot,
@@ -494,8 +490,8 @@ input:focus-visible {
 ========================================= */
 
 .message.bot.error {
-    background: rgba(45, 12, 20, 0.88);
-    border: 1px solid #A52B3D;
+    background: rgba(45, 12, 20, 0.88) !important;
+    border: 1px solid #A52B3D !important;
     color: #FF9CA5;
 
     animation: none;
@@ -810,8 +806,7 @@ input:focus-visible {
 ========================================= */
 
 @media (prefers-reduced-motion: reduce) {
-    .message.user,
-    .message.bot,
+    .message,
     .typing-indicator span {
         animation: none;
     }
