@@ -240,7 +240,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const chevron = document.createElement("span");
         chevron.className = "sources-chevron";
-        chevron.textContent = "⌄";
+        chevron.textContent = "âŒ„";
         chevron.setAttribute("aria-hidden", "true");
 
         toggle.appendChild(label);
@@ -277,7 +277,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const openButton = document.createElement("a");
             openButton.className = "source-open-button";
-            openButton.textContent = "Open Source ↗";
+            openButton.textContent = "Open Source â†—";
             openButton.href = source.url;
             openButton.target = "_blank";
             openButton.rel = "noopener noreferrer";

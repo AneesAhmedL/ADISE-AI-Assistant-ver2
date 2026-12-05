@@ -13,7 +13,6 @@
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/chat.css') }}">
 
-    <!-- KaTeX CSS -->
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 
@@ -73,6 +72,10 @@
             border-radius: 6px;
         }
 
+        .menu-toggle-btn:active {
+            background: rgba(255,255,255,0.12);
+        }
+
         /* MOBILE SIDEBAR */
 
         @media (max-width: 768px) {
@@ -115,6 +118,8 @@
             display: flex;
             flex-direction: column;
             gap: 16px;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
         }
 
         /* WELCOME BOX */
@@ -144,6 +149,7 @@
             gap: 10px;
             align-items: center;
             border-top: 1px solid rgba(255,255,255,0.08);
+            flex-shrink: 0;
         }
 
         .recent-chats {
@@ -196,6 +202,7 @@
             background: #111827;
             padding: 14px;
             border-radius: 8px;
+            overflow-x: auto;
         }
 
         .message-content pre code {
@@ -381,7 +388,7 @@
             opacity: 0.85;
         }
 
-        /* MOBILE INPUT AND SOURCES */
+        /* EXISTING MOBILE INPUT AND SOURCES */
 
         @media (max-width: 600px) {
             .chat-messages {
@@ -428,6 +435,290 @@
                 align-self: flex-start;
             }
         }
+
+        /* ========================================
+           MOBILE-ONLY IMPROVEMENTS
+           DESKTOP/LAPTOP RULES ARE UNCHANGED
+        ======================================== */
+
+        @media (max-width: 768px) {
+
+            html,
+            body {
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+            }
+
+            .app-container {
+                width: 100%;
+                height: 100vh;
+                height: 100dvh;
+                overflow: hidden;
+            }
+
+            /* RESTORE MOBILE HEADER */
+
+            .mobile-header {
+                display: flex !important;
+                flex: 0 0 56px;
+                min-height: 56px;
+                width: 100%;
+                box-sizing: border-box;
+                padding: 0 15px;
+                align-items: center;
+                position: relative;
+                z-index: 10;
+                background: rgba(8, 13, 25, 0.96);
+                border-bottom: 1px solid rgba(70, 175, 255, 0.25);
+                backdrop-filter: blur(14px);
+                -webkit-backdrop-filter: blur(14px);
+            }
+
+            .menu-toggle-btn {
+                width: 42px;
+                height: 42px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                gap: 5px;
+                flex-shrink: 0;
+                padding: 8px;
+                border: 1px solid rgba(65, 175, 255, 0.35);
+                border-radius: 9px;
+                background: rgba(20, 43, 70, 0.65);
+                color: #ffffff;
+                cursor: pointer;
+            }
+
+            .menu-toggle-btn span {
+                display: block;
+                width: 21px;
+                height: 2px;
+                background: #ffffff;
+                border-radius: 3px;
+                transition: 0.25s ease;
+            }
+
+            .menu-toggle-btn:active {
+                background: rgba(35, 115, 190, 0.5);
+                transform: scale(0.96);
+            }
+
+            .mobile-header-title {
+                margin-left: 12px;
+                font-size: 16px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                color: #ffffff;
+                white-space: nowrap;
+            }
+
+            /* MOBILE SIDEBAR */
+
+            .sidebar {
+                position: absolute;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: min(280px, 85vw);
+                height: 100%;
+                height: 100dvh;
+                z-index: 100;
+                transform: translateX(-105%);
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                box-shadow: none;
+                transition:
+                    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                    box-shadow 0.3s ease;
+            }
+
+            .app-container.sidebar-active .sidebar {
+                transform: translateX(0);
+                box-shadow: 8px 0 35px rgba(0, 0, 0, 0.65);
+            }
+
+            /* MAIN CHAT HEIGHT */
+
+            .chat-main {
+                width: 100%;
+                min-width: 0;
+                height: 100%;
+                height: 100dvh;
+                flex: 1;
+                overflow: hidden;
+            }
+
+            /* CHAT SCROLL AREA */
+
+            .chat-messages {
+                flex: 1;
+                min-height: 0;
+                width: 100%;
+                box-sizing: border-box;
+                padding: 14px 12px;
+                gap: 14px;
+                overflow-x: hidden;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-y: contain;
+                scroll-behavior: smooth;
+            }
+
+            /* MESSAGE BOXES */
+
+            .message {
+                max-width: 96%;
+                min-width: 0;
+                box-sizing: border-box;
+                font-size: 0.95rem;
+                line-height: 1.65;
+            }
+
+            .message-content {
+                max-width: 100%;
+                min-width: 0;
+                overflow-wrap: anywhere;
+                word-break: break-word;
+                line-height: 1.65;
+            }
+
+            .message-content p {
+                margin: 8px 0;
+            }
+
+            .message pre,
+            .message-content pre {
+                max-width: 100%;
+                overflow-x: auto;
+                box-sizing: border-box;
+            }
+
+            .message table {
+                max-width: 100%;
+                overflow-x: auto;
+            }
+
+            .message img {
+                max-width: 100%;
+                height: auto;
+            }
+
+            /* WELCOME MESSAGE */
+
+            .welcome-box {
+                width: 100%;
+                max-width: 500px;
+                box-sizing: border-box;
+                margin: 10px auto;
+                padding: 16px;
+            }
+
+            /* BOTTOM INPUT AREA */
+
+            .input-container {
+                flex: 0 0 auto;
+                width: 100%;
+                box-sizing: border-box;
+                padding: 10px 12px;
+                padding-bottom: calc(10px + env(safe-area-inset-bottom));
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                position: relative;
+                z-index: 5;
+                background: rgba(12, 13, 27, 0.98);
+                border-top: 1px solid rgba(80, 160, 255, 0.2);
+            }
+
+            #userInput {
+                flex: 1;
+                width: 0;
+                min-width: 0;
+                box-sizing: border-box;
+                padding: 13px 12px !important;
+                font-size: 16px !important;
+                border-radius: 10px !important;
+            }
+
+            #sendBtn {
+                flex-shrink: 0;
+                min-width: 76px;
+                padding: 13px 15px !important;
+                border-radius: 10px !important;
+                font-size: 15px;
+            }
+
+            /* SOURCES */
+
+            .sources-section {
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+
+            .source-card {
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+
+            /* SCROLLBAR */
+
+            .chat-messages::-webkit-scrollbar,
+            .sidebar::-webkit-scrollbar,
+            .recent-chats::-webkit-scrollbar {
+                width: 4px;
+            }
+
+            .chat-messages::-webkit-scrollbar-thumb,
+            .sidebar::-webkit-scrollbar-thumb,
+            .recent-chats::-webkit-scrollbar-thumb {
+                background: rgba(90, 160, 220, 0.4);
+                border-radius: 10px;
+            }
+        }
+
+        /* SMALL PHONES */
+
+        @media (max-width: 380px) {
+
+            .mobile-header {
+                padding: 0 10px;
+            }
+
+            .mobile-header-title {
+                font-size: 14px;
+            }
+
+            .chat-messages {
+                padding: 10px;
+            }
+
+            .message {
+                max-width: 98%;
+                font-size: 0.9rem;
+            }
+
+            .input-container {
+                padding-left: 8px;
+                padding-right: 8px;
+            }
+
+            #sendBtn {
+                min-width: 68px;
+                padding: 12px 10px !important;
+            }
+        }
+
+        /* REDUCED MOTION */
+
+        @media (prefers-reduced-motion: reduce) {
+            .sidebar,
+            .menu-toggle-btn span {
+                transition: none !important;
+            }
+        }
     </style>
 </head>
 
@@ -441,7 +732,7 @@
 
             <a href="{{ url_for('home') }}"
                class="sidebar-btn home-btn">
-                🏠 <span class="btn-text">Home</span>
+                &#127968; <span class="btn-text">Home</span>
             </a>
 
             <button
@@ -484,7 +775,7 @@
                     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
                 ">
 
-                🚪 <span class="btn-text">Logout</span>
+                &#128682; <span class="btn-text">Logout</span>
 
             </button>
 
@@ -502,15 +793,17 @@
                     class="menu-toggle-btn"
                     id="menuToggleBtn"
                     type="button"
-                    aria-label="Toggle sidebar">
-                    ☰
+                    aria-label="Open sidebar"
+                    aria-expanded="false"
+                    aria-controls="sidebar">
+
+                    <span></span>
+                    <span></span>
+                    <span></span>
+
                 </button>
 
-                <span style="
-                    font-weight: 600;
-                    margin-left: 10px;
-                    font-size: 1rem;
-                ">
+                <span class="mobile-header-title">
                     ADISE Workspace
                 </span>
 
@@ -528,7 +821,7 @@
                         color: #818cf8;
                         margin-bottom: 6px;
                     ">
-                        Hello, {{ username }} ✨
+                        Hello, {{ username }} &#10024;
                     </div>
 
                     <div style="
@@ -628,13 +921,34 @@
             const logoutBtn =
                 document.getElementById("logoutBtn");
 
-            // MOBILE SIDEBAR TOGGLE
+            // OPEN / CLOSE MOBILE SIDEBAR
+
+            function setSidebarState(isOpen) {
+
+                appContainer.classList.toggle(
+                    "sidebar-active",
+                    isOpen
+                );
+
+                menuToggleBtn?.setAttribute(
+                    "aria-expanded",
+                    String(isOpen)
+                );
+
+                menuToggleBtn?.setAttribute(
+                    "aria-label",
+                    isOpen ? "Close sidebar" : "Open sidebar"
+                );
+            }
 
             menuToggleBtn?.addEventListener("click", (event) => {
 
                 event.stopPropagation();
 
-                appContainer.classList.toggle("sidebar-active");
+                const isOpen =
+                    appContainer.classList.contains("sidebar-active");
+
+                setSidebarState(!isOpen);
 
             });
 
@@ -651,9 +965,7 @@
                         event.target.closest(".chat-thread-item")
                     ) {
 
-                        appContainer.classList.remove(
-                            "sidebar-active"
-                        );
+                        setSidebarState(false);
 
                     }
 
@@ -675,9 +987,7 @@
                         !menuToggleBtn?.contains(event.target)
                     ) {
 
-                        appContainer.classList.remove(
-                            "sidebar-active"
-                        );
+                        setSidebarState(false);
 
                     }
 
@@ -685,16 +995,22 @@
 
             });
 
-            // RESET MOBILE SIDEBAR ON DESKTOP RESIZE
+            // ESCAPE KEY CLOSES SIDEBAR
+
+            document.addEventListener("keydown", (event) => {
+
+                if (event.key === "Escape") {
+                    setSidebarState(false);
+                }
+
+            });
+
+            // RESET SIDEBAR ON DESKTOP RESIZE
 
             window.addEventListener("resize", () => {
 
                 if (window.innerWidth > 768) {
-
-                    appContainer.classList.remove(
-                        "sidebar-active"
-                    );
-
+                    setSidebarState(false);
                 }
 
             });
