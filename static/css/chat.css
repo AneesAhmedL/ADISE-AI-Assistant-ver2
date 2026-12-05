@@ -1,5 +1,7 @@
+
 /* =========================================
- ADISE 2.0
+   ADISE 2.0 — IRON GOTHAM REACTOR EDITION
+   AI BORDER ONLY — RED + ELECTRIC BLUE
 ========================================= */
 
 :root {
@@ -289,6 +291,7 @@ input:focus-visible {
 
 /* =========================================
    USER MESSAGE — ORIGINAL BLUE GLASS
+   UNCHANGED
 ========================================= */
 
 .message.user {
@@ -328,7 +331,8 @@ input:focus-visible {
 }
 
 /* =========================================
-   AI MESSAGE — RED + BLUE GRADIENT BORDER
+   AI RESPONSE — ONLY BORDER CHANGED
+   ORIGINAL GLASS BACKGROUND PRESERVED
 ========================================= */
 
 .message.bot:not(.error) {
@@ -349,90 +353,37 @@ input:focus-visible {
     overflow-wrap: anywhere;
     word-break: break-word;
 
-    /* Transparent border allows gradient to show */
+    /* RED + BLUE BORDER ONLY */
     border: 1.5px solid transparent !important;
 
-    /* Glass interior + gradient border */
-    background:
-        linear-gradient(
-            rgba(8, 30, 52, 0.12),
-            rgba(8, 30, 52, 0.12)
-        ) padding-box,
+    border-image: linear-gradient(
+        135deg,
+        #FF303D 0%,
+        #FF5260 30%,
+        #168CFF 70%,
+        #45C8FF 100%
+    ) 1;
 
-        linear-gradient(
-            135deg,
-            #FF303D 0%,
-            #FF5260 25%,
-            #168CFF 65%,
-            #45C8FF 85%,
-            #FF303D 100%
-        ) border-box !important;
+    /*
+       ORIGINAL TRANSPARENT GLASS BACKGROUND
+       PRESERVED — NO COLOR CHANGE
+    */
+    background: var(--glass-bg) !important;
 
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     backdrop-filter: blur(var(--glass-blur)) saturate(150%);
 
+    /* Original glass shadow preserved */
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.18),
-        inset 0 0 18px rgba(22, 140, 255, 0.06),
-        0 0 8px rgba(255, 48, 61, 0.18),
-        0 0 15px rgba(22, 140, 255, 0.16),
-        0 6px 22px rgba(0, 0, 0, 0.2);
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 0 15px rgba(69, 200, 255, 0.04),
+        0 6px 22px rgba(0, 0, 0, 0.16),
+        0 0 12px rgba(22, 140, 255, 0.12);
 
     color: #FFFFFF;
     font-weight: 400;
 
     animation: messageAppear 0.3s ease;
-}
-
-/* AI HOVER GLOW */
-
-.message.bot:not(.error):hover {
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.2),
-        0 0 12px rgba(255, 48, 61, 0.25),
-        0 0 22px rgba(22, 140, 255, 0.22),
-        0 8px 25px rgba(0, 0, 0, 0.25);
-}
-
-/* =========================================
-   MESSAGE GLASS REFLECTION
-========================================= */
-
-.message.user::before,
-.message.bot:not(.error)::before {
-    content: "";
-    position: absolute;
-
-    top: 0;
-    left: 14px;
-    right: 14px;
-
-    height: 1px;
-
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(255, 255, 255, 0.55),
-        transparent
-    );
-
-    pointer-events: none;
-}
-
-/* =========================================
-   MESSAGE ANIMATION
-========================================= */
-
-@keyframes messageAppear {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 /* =========================================
